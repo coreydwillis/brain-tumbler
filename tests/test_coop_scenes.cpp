@@ -38,6 +38,7 @@ namespace {
 struct Game final : EngineAdapter {
     std::string level = "STMU";
     mutable std::string next_level;
+    mutable int next_level_reads = 0;
     bool simulate_same_level_load = false, ignore_next_reload = false, menu_open = false;
     std::vector<std::string> log; // what the game was asked to do, in order
     std::function<void()> movie;
@@ -59,7 +60,12 @@ struct Game final : EngineAdapter {
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
     std::string get_next_level_code() const override {
-        return simulate_same_level_load ? std::exchange(next_level, {}) : next_level;
+        if (!simulate_same_level_load) return next_level;
+        if (next_level_reads > 0) {
+            --next_level_reads;
+            return next_level;
+        }
+        return std::exchange(next_level, {});
     }
     PlayerState read_local_player_state() const override { return state; }
     SavedProgression earned{}, applied{};
@@ -100,6 +106,7 @@ struct Game final : EngineAdapter {
         if (simulate_same_level_load && level == l) {
             if (std::exchange(ignore_next_reload, false)) return;
             next_level = l;
+            next_level_reads = 1;
         }
         level = l;
     }
@@ -167,12 +174,7 @@ void test_mode_map_reload() {
     host.net.set_gamemode("coop");
     run({&host, &guest}, 100);
     for (auto* player : {&host, &guest}) {
-        // A client can retry while waiting for the host's mode change to settle.
-        const auto& log = player->game.log;
-        REQUIRE(!log.empty() && log.size() % 3 == 0);
-        for (std::size_t i = 0; i < log.size(); i += 3) {
-            REQUIRE(log[i] == "save bSeen" && log[i + 1] == "fresh" && log[i + 2] == "load CAMA");
-        }
+        REQUIRE((player->game.log == Log{"save bSeen", "fresh", "load CAMA"}));
         REQUIRE(!player->net.entity_store().find("CAMA", hash_entity_name("PartyCollectible")));
         REQUIRE(!player->net.publish_world_event({WorldEventKind::SavedVar, "CA", "bSeen", "1", true}));
     }

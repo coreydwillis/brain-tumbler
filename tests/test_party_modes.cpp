@@ -29,8 +29,15 @@ namespace {
 struct Game final : EngineAdapter {
     std::string level = "CAMA";
     mutable std::string mode_next_level;
+    mutable int mode_next_reads = 0;
     bool mode_reload_requested = false;
-    std::string get_next_level_code() const override { return std::exchange(mode_next_level, {}); }
+    std::string get_next_level_code() const override {
+        if (mode_next_reads > 0) {
+            --mode_next_reads;
+            return mode_next_level;
+        }
+        return std::exchange(mode_next_level, {});
+    }
     std::string spots;
     std::string highest;
     std::string boss;
@@ -66,7 +73,10 @@ struct Game final : EngineAdapter {
         if (ground) state.position.y = ground(p);
     }
     void warp_to_level(const std::string& l) override {
-        if (std::exchange(mode_reload_requested, false)) mode_next_level = l;
+        if (std::exchange(mode_reload_requested, false)) {
+            mode_next_level = l;
+            mode_next_reads = 1;
+        }
         level = l;
         scenes_at_warp = scenes;
     }

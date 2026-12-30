@@ -69,8 +69,15 @@ class ExpansionAdapter final : public EngineAdapter {
 public:
     std::string level = "CAMA";
     mutable std::string mode_next_level;
+    mutable int mode_next_reads = 0;
     bool mode_reload_requested = false;
-    std::string get_next_level_code() const override { return std::exchange(mode_next_level, {}); }
+    std::string get_next_level_code() const override {
+        if (mode_next_reads > 0) {
+            --mode_next_reads;
+            return mode_next_level;
+        }
+        return std::exchange(mode_next_level, {});
+    }
     PlayerState state{};
     Vec3 last_teleport{};
     bool teleported = false;
@@ -88,7 +95,10 @@ public:
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
     void warp_to_level(const std::string& l) override {
-        if (std::exchange(mode_reload_requested, false)) mode_next_level = l;
+        if (std::exchange(mode_reload_requested, false)) {
+            mode_next_level = l;
+            mode_next_reads = 1;
+        }
         level = l;
     }
     void teleport_local_player(const Vec3& p) override { last_teleport = p; teleported = true; }
