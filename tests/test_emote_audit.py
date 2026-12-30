@@ -26,6 +26,48 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
         self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
 
+    def test_follow_retargets_match_character_skeletons(self):
+        import re
+
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        cache = (mods / "character_asset_cache.h").read_text(encoding="utf-8")
+        jobs = re.findall(r'\{"([^"]+)",\s*"anims/campkids/breathe.jan",\s*'
+                          r'"anims/campkids/elka_comehere.jan",\s*"([^"]+)"\}', cache)
+        outputs = {output for _, output in jobs}
+        for name in ("lili", "benny", "sasha", "ford", "boyd", "edgar", "crispin", "kidcoach", "becky"):
+            animation = animations[name]
+            self.assertTrue(animation.endswith("/psycoop_follow.jan"), name)
+            self.assertIn(animation, outputs, name)
+        selected = {animation for animation in animations.values() if animation.endswith("/psycoop_follow.jan")}
+        self.assertEqual(len(outputs), 34)
+        self.assertEqual(outputs, selected)
+
+    def test_follow_uses_distinct_character_skeletons(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        for name, folder in {
+            "milla": "milla", "bobby": "bobby", "gloria": "gloria",
+            "fred": "fred_bonaparte", "fredtshirt": "fred_bonaparte",
+            "napoleon": "napoleon", "jasper": "jasper", "phantom": "phantom",
+            "knifethrower": "knifethrower", "augustus": "razdad", "milkman": "boyd/boydmilkcrate",
+        }.items():
+            self.assertEqual(animations[name], f"anims/{folder}/psycoop_follow.jan", name)
+
+    def test_follow_shared_lucha_and_dancer_rigs(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        for names, folder in ((("cobra", "tiger", "dragon", "eagle"), "luchalibre"),
+                              (("pigtaildancer", "afrodancer", "conedancer", "tophatdancer"), "milladancers")):
+            for name in names:
+                self.assertEqual(animations[name], f"anims/{folder}/psycoop_follow.jan", name)
+
     def test_character_greeting_and_dance_cues(self):
         mods = ROOT / "src/mods"
         rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
@@ -70,10 +112,43 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(cues["soldier", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["militia", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["collie", "Follow"], "LungfishWhistle")
-        self.assertEqual(cues["knight", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["stbernard", "Help"], "AlertDefault")
         self.assertEqual(cues["collie", "Help"], "AlertDefault")
         self.assertEqual(cues["bulldog", "Help"], "AlertDefault")
+
+    def test_further_character_voice_matches(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        for key, expected in {
+            ("jasper", "Cheer"): "THBU002JA@thvoice",
+            ("jasper", "GG"): "THBU003JA@thvoice",
+            ("knight", "Cheer"): "WWAT003KN@wwvoice",
+            ("knight", "Laugh"): "WWBD000KN@wwvoice",
+            ("knight", "Follow"): "WWAQ004KN@wwvoice",
+            ("gman", "Laugh"): "MMAL010GM@mmvoice",
+            ("edgar", "Wave"): "ASAW001ED@asvoice",
+        }.items():
+            self.assertEqual(cues[key], expected)
+
+    def test_next_character_voice_matches(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        for key, expected in {
+            ("ford", "Wave"): "CAIY000FO@cavoice",
+            ("bobby", "Taunt"): "CAHE008BZ@cavoice",
+            ("benny", "Taunt"): "CAHE018BN@cavoice",
+            ("quentin", "Follow"): "CABZ066QU@cavoice",
+            ("elton", "Cheer"): "CAJR008EF@cavoice",
+            ("nils", "Taunt"): "CAQN002NI@cavoice",
+            ("crispin", "Wave"): "ASCD001CR@asvoice",
+            ("squirt", "Wave"): "MMAG000RS@mmvoice",
+            ("flower", "Dance"): "THSD068HF@thvoice",
+        }.items():
+            self.assertEqual(cues[key], expected)
 
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:

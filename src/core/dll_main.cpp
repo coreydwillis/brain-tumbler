@@ -565,8 +565,11 @@ void ensure_win_video_skip_hooks() {
 
 // Phase 1 Windows x86 EngineAdapter (targets Windows Steam/GOG Psychonauts.exe
 // natively on Windows and under CrossOver/Whisky/Wine on macOS & Proton on Linux).
+bool is_win_game_menu_open();
+
 class Win32Adapter final : public EngineAdapter {
 public:
+    bool is_game_menu_open() const override { return is_win_game_menu_open(); }
     int get_input_binding(int action, int slot) const override {
         return bindings_ ? reinterpret_cast<int (*)(int, int)>(bindings_.get)(action, slot) : -1;
     }

@@ -3,6 +3,7 @@
 #include "adapter/engine_adapter.h"
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_bridge_script.h"
+#include "adapter/macos_press_and_hold.h"
 #include "adapter/save_block.h"
 #include "adapter/sdl2_pads.h"
 #include "adapter/video_skip_filter.h"
@@ -779,7 +780,7 @@ public:
     }
 
     // Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
-    bool is_game_menu_open() const {
+    bool is_game_menu_open() const override {
         if (!syms_.is_game_menu_active || !syms_.game_menu_offset || !syms_.game_app_slot || !*syms_.game_app_slot) return false;
         void* menu = *reinterpret_cast<void**>(reinterpret_cast<std::uint8_t*>(*syms_.game_app_slot) + syms_.game_menu_offset);
         return menu && syms_.is_game_menu_active(menu);
@@ -1530,6 +1531,7 @@ static void psycoop_macos_on_load() {
     // 1. Swizzle -[NSOpenGLContext flushBuffer], which statically linked SDL2 Cocoa_GL_SwapWindow calls every frame.
     install_nsopengl_flush_hook();
     install_mouse_hook();
+    disable_macos_press_and_hold_for_process();
 
     // 2. Attach a 30 Hz CFRunLoopTimer to CFRunLoopGetMain() in kCFRunLoopCommonModes
     //    so ticks also fire whenever SDL2 Cocoa_PumpEvents polls NSApp events.

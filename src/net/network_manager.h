@@ -6,6 +6,7 @@
 #include "adapter/engine_adapter.h"
 #include "core/ban_list.h"
 #include "core/coop_save_store.h"
+#include "core/mode_level_transition.h"
 #include "core/session.h"
 #include "core/shared_options.h"
 #include "net/lan_discovery.h"
@@ -764,6 +765,25 @@ private:
     CharacterId local_character_ = CharacterId::Raz;
     std::string local_name_;
     std::string last_local_level_;
+    ModeLevelTransition mode_level_transition_;
+    std::vector<WorldEvent> mode_story_snapshot_;
+    EntitySyncStore mode_entity_snapshot_;
+    std::unordered_map<std::string, WorldEvent> mode_world_snapshot_;
+    std::vector<std::string> mode_order_snapshot_;
+    std::deque<WorldEvent> mode_unsent_snapshot_;
+    SavedProgression mode_coop_progress_;
+    bool mode_coop_all_powers_ = false;
+    bool mode_coop_all_items_ = false;
+    bool mode_story_saved_ = false;
+    bool mode_transfer_active_ = false;
+    bool mode_transfer_ready_ = false;
+    bool mode_transfer_has_progress_ = false;
+    SavedProgression mode_transfer_progress_;
+    void send_mode_story_snapshot();
+    std::string mode_reload_level_;
+    float mode_reload_sec_ = 0.0f;
+    bool mode_reload_saw_loading_ = false;
+    bool mode_reload_returning_ = false;
 
     Endpoint host_endpoint_{};   // the encrypted link to the host (PsyNet), and the same for each peer below
     Endpoint host_address_{};    // direct games: where the host was when this link was started
@@ -872,6 +892,8 @@ private:
 
     // Bundled, acknowledged delivery per peer (a client uses slot 0, its host).
     std::array<PeerChannel, kMaxPlayers> channels_{};
+    std::array<bool, kMaxPlayers> peer_mode_story_transfer_{};
+    bool mode_story_transfer_supported_ = false;
     std::array<std::deque<PeerChannel::Bytes>, kMaxPlayers> legacy_pending_{};
     std::array<bool, kMaxPlayers> legacy_overflow_{};
     float relay_send_tokens_ = 0.0f;

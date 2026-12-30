@@ -1619,10 +1619,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 }
                 standing = "ALIVE: RED " + std::to_string(left[1]) + ", BLUE " + std::to_string(left[2]);
             }
+            const double zend = read_sync_double(gst, "brZoneEnd", 260.0);
             panel.subtitle = standing + "  |  ZONE: " + std::to_string(rad_m) +
+                             "m  |  FINAL: " + std::to_string(std::max(1, static_cast<int>(zend / 100.0))) +
                              "m  |  TIME " + format_mmss(timer);
             const double zstart = read_sync_double(gst, "brZoneStart", 2800.0);
-            const double zend = read_sync_double(gst, "brZoneEnd", 260.0);
             panel.progress_fraction = std::clamp(static_cast<float>((zrad - zend) / std::max(1.0, zstart - zend)), 0.0f, 1.0f);
             panel.progress_label = "SAFE ZONE " + std::to_string(rad_m) + "m";
             if (me_caught) {
@@ -2860,9 +2861,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (force_br_zone_sync || !fx.br_zone_active || std::abs(zone_radius - fx.br_zone_radius) >= 1.0 || timer != fx.last_timer) {
             char zone_buf[256];
             std::snprintf(zone_buf, sizeof(zone_buf),
-                          "if __psycoop_set_br_zone then __psycoop_set_br_zone(%.2f, %.2f, %.2f, %.2f) end",
+                          "if __psycoop_set_br_zone then __psycoop_set_br_zone(%.2f, %.2f, %.2f, %.2f, %.2f) end",
                           read_sync_double(gst, "brZoneX"), read_sync_double(gst, "brZoneY"),
-                          read_sync_double(gst, "brZoneZ"), read_sync_double(gst, "brZoneRadius", 2800.0));
+                          read_sync_double(gst, "brZoneZ"), read_sync_double(gst, "brZoneRadius", 2800.0),
+                          read_sync_double(gst, "brZoneEnd", 260.0));
             adapter.execute_game_lua(zone_buf);
             fx.br_zone_active = true;
             fx.br_zone_radius = zone_radius;
@@ -6311,6 +6313,8 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_lava_y = nil
             __psycoop_br_zone = nil
             __psycoop_br_zone_ent = nil
+            __psycoop_br_final_ent = nil
+            __psycoop_br_final_radius = nil
             __psycoop_ring_ents = {}
             __psycoop_ring = nil
             __psycoop_ring_tries = 0
@@ -9745,12 +9749,12 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
     __psycoop_lava_ents = {}
 
     -- A translucent thought bubble follows the host's shrinking safe zone.
-    function __psycoop_set_br_zone(x, y, z, radius)
+    function __psycoop_set_br_zone(x, y, z, radius, final_radius)
         if not x or not y or not z or not radius or radius <= 0 then
             __psycoop_clear_br_zone()
             return
         end
-        __psycoop_br_zone = {x = x, y = y, z = z, r = radius, ttl = 240}
+        __psycoop_br_zone = {x = x, y = y, z = z, r = radius, final_r = final_radius, ttl = 240}
     end
 
     function __psycoop_clear_br_zone()
@@ -9758,6 +9762,9 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if __psycoop_ring and __psycoop_ring.state == 5 and __psycoop_hide_ring then __psycoop_hide_ring() end
         if __psycoop_br_zone_ent then __psycoop_safe_kill(__psycoop_br_zone_ent) end
         __psycoop_br_zone_ent = nil
+        if __psycoop_br_final_ent then __psycoop_safe_kill(__psycoop_br_final_ent) end
+        __psycoop_br_final_ent = nil
+        __psycoop_br_final_radius = nil
         __psycoop_br_zone = nil
     end
 
@@ -9792,6 +9799,38 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         end
         SetPosition(ent, zone.x, zone.y, zone.z)
         __psycoop_set_ent_visible(ent, 1)
+
+        -- A blue sphere previews the final safe area inside the shrinking gold zone.
+        local r = zone.final_r
+        if not r or r <= 40 or r >= zone.r then
+            if __psycoop_br_final_ent then __psycoop_safe_kill(__psycoop_br_final_ent) end
+            __psycoop_br_final_ent = nil
+            __psycoop_br_final_radius = nil
+            return
+        end
+        local final = __psycoop_br_final_ent
+        if not final or (IsDead and IsDead(final) == 1) then
+            final = __psycoop_spawn_fx_prop('PsyCoopFinalZone', 'characters/thoughtbubble.plb')
+            __psycoop_br_final_ent = final
+            if not final then return end
+            if LoadAnim then LoadAnim(final, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+            local cx, cy, cz, ex, ey, ez
+            if GetBoundingBox then cx, cy, cz, ex, ey, ez = GetBoundingBox(final) end
+            if not ex or ex < 5 or ex > 500 then ex = 60 end
+            if not ey or ey < 5 or ey > 500 then ey = 60 end
+            if not ez or ez < 5 or ez > 500 then ez = 60 end
+            __psycoop_br_final_size = {ex, ey, ez}
+            __psycoop_br_final_radius = nil
+            if SetEntityColor then SetEntityColor(final, 0.15, 0.8, 1.0) end
+            if SetEntityAlpha then SetEntityAlpha(final, 0.24, 0) end
+        end
+        if __psycoop_br_final_radius ~= r then
+            local size = __psycoop_br_final_size
+            SetScale(final, r / size[1], r / size[2], r / size[3])
+            __psycoop_br_final_radius = r
+        end
+        SetPosition(final, zone.x, zone.y, zone.z)
+        __psycoop_set_ent_visible(final, 1)
     end
 
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.

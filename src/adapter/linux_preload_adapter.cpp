@@ -475,6 +475,7 @@ void write_linux_log(const std::string& msg) {
 
 class LinuxPreloadAdapter final : public EngineAdapter {
 public:
+    bool is_game_menu_open() const override { return is_linux_ingame_menu_open(); }
     int get_input_binding(int action, int slot) const override {
         const auto fn = reinterpret_cast<int (*)(int, int)>(linux_syms().get_input_binding);
         return fn ? fn(action, slot) : -1;
