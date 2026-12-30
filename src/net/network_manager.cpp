@@ -6201,7 +6201,10 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
         }
         if (first) adapter.show_hud_message("[multiplayer] Please update Brain Tumbler to use this PsyNet server.");
     } else if (cmd == "INVALID_NAME") {
-        if (role_ == NetworkRole::Host) relay_registered_ = false;
+        if (role_ == NetworkRole::Host) {
+            relay_registered_ = false;
+            relay_host_secret_.clear();
+        }
         adapter.show_hud_message("[multiplayer] Invalid lobby or player name. Check length and unsupported characters.");
     } else if (cmd == "BLOCKED_NAME") {
         if (role_ == NetworkRole::Host) relay_registered_ = false;
