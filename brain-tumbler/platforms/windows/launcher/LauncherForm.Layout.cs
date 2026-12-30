@@ -50,6 +50,8 @@ namespace BrainTumbler
     partial class LauncherForm
     {
         readonly HashSet<Control> hiddenRows = new HashSet<Control>();
+        readonly HashSet<Surface> layoutSuspendedPages = new HashSet<Surface>();
+        readonly HashSet<Surface> layoutDirtyPages = new HashSet<Surface>();
         bool scaled;
 
         Surface NewPage()
@@ -73,6 +75,11 @@ namespace BrainTumbler
         void LayoutPage(Surface page)
         {
             if (!scaled || page.Width <= 0) return;
+            if (layoutSuspendedPages.Contains(page))
+            {
+                layoutDirtyPages.Add(page);
+                return;
+            }
             // Leaves room for the scroll bar even when there is none, so that cards keep their width when rows are hidden
             int width = Math.Max(Theme.S(240), page.Width - SystemInformation.VerticalScrollBarWidth - Theme.S(20));
             page.SuspendLayout();
@@ -100,12 +107,18 @@ namespace BrainTumbler
             page.ResumeLayout(true);
         }
 
+        // Updates row visibility without relayout, returning true if it changed
+        bool SetRowVisible(Control row, bool show)
+        {
+            if (!(show ? hiddenRows.Remove(row) : hiddenRows.Add(row))) return false;
+            row.Visible = show;
+            return true;
+        }
+
         // Rows that don't apply are hidden, and the ones below move up
         void ShowRow(Control row, bool show)
         {
-            if (!(show ? hiddenRows.Remove(row) : hiddenRows.Add(row))) return;
-            row.Visible = show;
-            LayoutPage((Surface)row.Parent);
+            if (SetRowVisible(row, show)) LayoutPage((Surface)row.Parent);
         }
 
         int AddHeading(Surface page, string text, int y)

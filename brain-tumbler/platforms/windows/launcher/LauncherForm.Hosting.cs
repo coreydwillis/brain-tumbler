@@ -203,25 +203,36 @@ namespace BrainTumbler
             hostingSave.Start();
         }
 
-        // Puts the setup on the page
-        void ShowHosting()
+        // Puts the setup on the page, laying out once instead of per row or help text change (#531)
+        void ShowHosting(bool layout = true)
         {
             showingHosting = true;
+            bool changed = false;
+            layoutSuspendedPages.Add(hostingPage);
             hostingPage.SuspendLayout();
-            foreach (var line in hostingLines)
+            try
             {
-                line.Show();
-                ShowRow(line.Control, line.Applies());
+                foreach (var line in hostingLines)
+                {
+                    line.Show();
+                    if (SetRowVisible(line.Control, line.Applies())) changed = true;
+                }
             }
-            hostingPage.ResumeLayout(true);
-            showingHosting = false;
+            finally
+            {
+                layoutSuspendedPages.Remove(hostingPage);
+                bool dirty = layoutDirtyPages.Remove(hostingPage) || changed;
+                if (layout && dirty) LayoutPage(hostingPage);
+                hostingPage.ResumeLayout(layout);
+                showingHosting = false;
+            }
         }
 
         // Shows what was changed in the game's own Host menu since
-        void ReloadHosting()
+        void ReloadHosting(bool layout = true)
         {
             if (!hostingSave.Enabled) hosting = Hosting.Load();
-            ShowHosting();
+            ShowHosting(layout);
         }
 
         bool SaveHosting()
