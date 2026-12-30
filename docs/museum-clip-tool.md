@@ -34,6 +34,48 @@ and `--downloader` to specify executable paths when they are not on PATH.
 
 The default dimensions and frame rate are preparation settings. The record
 writer has passed structural checks, but the game has not loaded the record.
-Pack integration, screen assignment and playback remain to be verified. See
+
+For an experimental pack copy, prepare the record with the exact texture name
+already present in your local PC level pack. The inspector lists matching names.
+
+~~~text
+python scripts/inspect_tv_textures.py --pack "/local/game/CALI.ppf"
+python scripts/museum_texture_pack.py --pack "/local/game/CALI.ppf" \
+  --record "/local/clip/animation.texture-record" --output "/local/test/CALI.ppf"
+~~~
+
+The output must be a new file outside the repository. The tool replaces one
+matching texture in the copy and preserves the other pack sections. It refuses
+missing or duplicate names and leaves the original pack untouched. Use a
+disposable game copy for any runtime experiments. The uncompressed texture
+format, UV mapping, screen assignment, looping and playback still need an
+in-game check. See
 [the TV investigation](lodge-tv-investigation.md).
+
+Use `--target-texture` to reuse a prepared clip for a different existing
+channel. The inspector prints the exact texture names. Only the record name
+changes during retargeting, so the frames do not need to be generated again.
+
+~~~text
+python scripts/museum_texture_pack.py --pack "/local/game/CALI.ppf" \
+  --record "/local/clip/animation.texture-record" --output "/local/test/CALI.ppf" \
+  --target-texture "textures/leveltextures/ca_campgrounds/ca_tv_cowboy_00.dds"
+~~~
+
+For a day and night lodge prototype, use the same record in both packs.
+The texture name must exist in each source pack. The tool creates a new
+directory containing `CALI.ppf` and `CALI_NIGHT.ppf`.
+
+~~~text
+python scripts/museum_texture_pack.py --pack "/local/game/CALI.ppf" \
+  --night-pack "/local/game/CALI_NIGHT.ppf" \
+  --record "/local/clip/animation.texture-record" --lodge-output "/local/test-packs"
+~~~
+
+If either pack cannot be updated, the new copies are removed. To test, copy
+the game to a disposable location, keep backups of both original packs, and
+replace the two packs in the disposable copy. Enter the lodge by day and at
+night, cycle through all channels, leave and return, and check the loop and
+original channel sounds. Restore the backups to undo the experiment. The tool
+does not change the installed game.
 Generated frames, audio and manifests should remain local.

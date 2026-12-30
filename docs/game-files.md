@@ -61,7 +61,7 @@ The source name is always `(none)` and there are no line numbers, so the game's 
 
 ## `.ppf` Textures and Models
 
-Textures come first, after `TPAK`. Models and scripts come after `MPAK`. Names are lowercase with backslashes.
+PC level packs start with `PPAK`. Texture records use the ` XT1` marker, and models and scripts come after `MPAK`. Names are lowercase with backslashes.
 
 **A texture** is a `u16` name length (counting the final zero), the name, 44 bytes of header, then the pixels, largest size first. The header is eleven `u32` values, counted from 0:
 

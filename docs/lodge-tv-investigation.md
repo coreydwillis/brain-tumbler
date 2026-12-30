@@ -29,8 +29,12 @@ The [Lua binding](https://github.com/coreydwillis/psychonauts-decomp/blob/main/s
 for `SetBaseTexture` takes a mesh and an already loaded texture. A prototype
 must first establish a valid packed texture and confirm the screen's UVs.
 Then test `SetBaseTexture`, `SetAnimatedTextureFrame` and
-`RestoreBaseTexture` on a disposable game copy. The pack writer and live
-behavior remain unverified.
+`RestoreBaseTexture` on a disposable game copy. The [clip tool](museum-clip-tool.md)
+can replace a named texture in a local pack copy. Live behavior remains unverified.
+The clip tool can prepare both day and night pack copies with the same record.
+Both inspected GOG packs contain the three TV texture names. Replacing an existing
+record is intended to let the original channel switch select the new animation.
+The engine's handling of the uncompressed record still needs a live check.
 
 Start with an original, licensed short animation packaged as a game texture and a separate screen mesh or a reversible base-texture override. Test loading the texture and assigning it to the screen with `SetBaseTexture`. Confirm the texture's frame layout, rate, dimensions, UVs, and asset-loading requirements using the game's pack tools. Use `SetAnimatedTextureFrame` or the texture's play mode for looping where supported. Keep the original channels available and restore their material and audio when leaving the lodge.
 
@@ -44,7 +48,7 @@ audio for the remaining texture-packaging work.
 
 The [official iframe API](https://developers.google.com/youtube/iframe_api_reference) controls a browser player. Its [required functionality](https://developers.google.com/youtube/terms/required-minimum-functionality) includes visibility and control requirements, and [developer policies](https://developers.google.com/youtube/terms/developer-policies) require attribution and restrict background playback. A video URL alone does not supply an engine texture. The inspected Lua bindings provide no browser-to-texture bridge. A 3D screen also introduces occlusion and attribution problems for an embedded player.
 
-For Museum mode, the local tool accepts a YouTube URL and start/stop timecodes. It can prepare a video-only section through yt-dlp or use an authorized local file. Use it only for content you have permission to use. Generated media stays outside the repository. The experimental texture record still needs pack integration and a live playback check. Track this in [#488](https://github.com/coreydwillis/brain-tumbler/issues/488).
+For Museum mode, the local tool accepts a YouTube URL and start/stop timecodes. It can prepare a video-only section through yt-dlp or use an authorized local file. Use it only for content you have permission to use. Generated media stays outside the repository. The experimental texture record can be inserted into a pack copy. Live playback still needs a check. Track this in [#488](https://github.com/coreydwillis/brain-tumbler/issues/488).
 
 An optional external browser player is another option. In-world live YouTube playback needs separate platform-specific browser integration and a policy review before implementation.
 
