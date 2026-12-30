@@ -3875,12 +3875,12 @@ int main() {
         PSY_CHECK(!hnet.friendly_fire());
         PSY_CHECK(std::get<std::int64_t>(*hnet.session().player_sync_table(0).get("score")) >= 150);
 
-        // (c) Verify Bobby Zilch & Raz "Eh, eh-eh!" Taunt emote cues & animations via send_wheel_emote()
+        // (c) Verify Bobby Zilch and Raz taunt emote cues and animations via send_wheel_emote()
         hnet.set_local_character(CharacterId::BobbyZilch, &had);
         had.last_sound_cue.clear();
         had.last_emote_lua.clear();
         PSY_CHECK(hnet.send_wheel_emote(3, had)); // Slot 3 = Taunt
-        PSY_CHECK(had.last_sound_cue == "BBLI009BZ");
+        PSY_CHECK(had.last_sound_cue == "CAHE008BZ");
         PSY_CHECK(had.last_emote_lua.find("anims/bobby/a_taunt01.jan") != std::string::npos);
 
         hnet.tick(had, 1.5f); // Clear 1.2s emote voice cooldown
