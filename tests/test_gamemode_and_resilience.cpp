@@ -1347,8 +1347,24 @@ int main() {
                 UdpTransport others;
                 assert(others.bind(0));
                 const auto fill = [&] {
+                    std::string token;
+                    const std::string prove = "PSYRELAY1|PROVE";
+                    others.send_to(Endpoint{"127.0.0.1", relay.local_port()}, {prove.begin(), prove.end()});
+                    for (int i = 0; i < 40 && token.empty(); ++i) {
+                        relay.poll_once();
+                        ReceivedDatagram d;
+                        while (others.poll_receive(d)) {
+                            const std::string s(d.payload.begin(), d.payload.end());
+                            const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
+                            if (s.rfind(prefix, 0) == 0) {
+                                token = s.substr(prefix.size());
+                            }
+                        }
+                        if (token.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                    }
+                    assert(!token.empty());
                     for (std::size_t i = 0; i < RelayServer::kMaxRoutesPerIpPerRoom; ++i) {
-                        const std::string open = std::string("PSY2Q\x06") + "BUSY-1" + std::string(16, static_cast<char>('a' + i));
+                        const std::string open = std::string("PSY2Q\x06") + "BUSY-1" + std::string(16, static_cast<char>('a' + i)) + token;
                         others.send_to(Endpoint{"127.0.0.1", relay.local_port()}, {open.begin(), open.end()});
                         relay.poll_once();
                     }
