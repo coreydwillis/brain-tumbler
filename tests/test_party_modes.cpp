@@ -2015,7 +2015,11 @@ void test_web_busters(Lobby& lobby) {
     GameModeManager::offer_web_spots(lobby.net[2], {{sole, Vec3{}, false}});
     for (int i = 0; i < 45; ++i) tick();
     REQUIRE(GameModeManager::web_spots(host).empty());
+    // Guest coordinates cannot establish trial geometry for the host.
     GameModeManager::offer_web_spots(lobby.net[2], initial);
+    for (int i = 0; i < 5; ++i) tick();
+    REQUIRE(GameModeManager::web_spots(host).empty());
+    GameModeManager::offer_web_spots(host, initial);
     for (int i = 0; i < 60 && GameModeManager::web_spots(host).empty(); ++i) tick();
     REQUIRE(GameModeManager::web_spots(host).size() == 4);
     gm.stop_round(host, nullptr);
