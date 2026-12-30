@@ -55,6 +55,19 @@ int main(int argc, char**) {
     REQUIRE(links[1].start(sockets[1],ep,"TEST",false,host_fp));
     REQUIRE(links[2].start(sockets[2],ep,"TEST",false));
 
+    const auto receive = [](UdpTransport& socket, PsyNet& link, ReceivedDatagram& d) {
+        while (socket.poll_receive(d)) {
+            const std::string text(d.payload.begin(), d.payload.end());
+            const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
+            if (text.rfind(prefix, 0) == 0) {
+                link.set_join_token(text.substr(prefix.size()));
+                link.request();
+                continue;
+            }
+            return true;
+        }
+        return false;
+    };
     bool sent[3]{}, received[3]{};
     Endpoint remote[3];
     int deliveries = 0;
@@ -62,7 +75,7 @@ int main(int argc, char**) {
         relay.poll_once();
         for (int i=0;i<3;++i) {
             ReceivedDatagram d;
-            while (sockets[i].poll_receive(d)) {
+            while (receive(sockets[i], links[i], d)) {
                 if (d.payload.size()>22 && d.payload[4]=='D') {
                     auto corrupt = d.payload;
                     corrupt.back() ^= 1;
@@ -113,7 +126,7 @@ int main(int argc, char**) {
         for (int i=0;i<100 && !other.pin_mismatch();++i) {
             pump();
             ReceivedDatagram d;
-            while (other_socket.poll_receive(d)) other.input(d.payload);
+            while (receive(other_socket, other, d)) other.input(d.payload);
             other.tick();
             if (i % 10 == 9) other.request();
         }

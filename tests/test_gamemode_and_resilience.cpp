@@ -1330,6 +1330,8 @@ int main() {
             // PsyNet lets a limited number of players from one address into a room. The next one waits
             // for a place, joins when somebody has left, and is told why when nobody does.
             {
+                RelayServer relay;
+                assert(relay.start(0));
                 CoopNetworkManager busy_host, waits;
                 MockAdapter busy_host_ad, waits_ad;
                 busy_host.set_lan_broadcast_enabled(false);
