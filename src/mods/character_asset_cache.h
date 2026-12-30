@@ -1126,7 +1126,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v22";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v23";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -2133,6 +2133,17 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/denmother/dm_combatidle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/denmother/psycoop_follow.jan"},
             {"anims/streetpainters/breath.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/streetpainters/psycoop_follow.jan"},
             {"anims/becky/breath_pose01.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/becky/psycoop_follow.jan"},
+            // Characters with distinct skeletons use their own idle as the retarget base.
+            {"anims/milla/meditate.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/milla/psycoop_follow.jan"},
+            {"anims/bobby/b_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/bobby/psycoop_follow.jan"},
+            {"anims/gloria/gloriatalka.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/gloria/psycoop_follow.jan"},
+            {"anims/fred_bonaparte/bona_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/fred_bonaparte/psycoop_follow.jan"},
+            {"anims/napoleon/nap_stand_game_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/napoleon/psycoop_follow.jan"},
+            {"anims/jasper/breathidle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/jasper/psycoop_follow.jan"},
+            {"anims/phantom/phantom_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/phantom/psycoop_follow.jan"},
+            {"anims/knifethrower/breathe_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/knifethrower/psycoop_follow.jan"},
+            {"anims/razdad/evildad_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/razdad/psycoop_follow.jan"},
+            {"anims/boyd/boydmilkcrate/asmi_boyd_breathe_loop.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/boyd/boydmilkcrate/psycoop_follow.jan"},
             // The Lungfish lady has one more joint than her neighbors, so their animations don't fit her as they are
             {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_jump.jan", "anims/lungfish_citizens/psycoop_woman_jump.jan"},
             {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_pointr.jan", "anims/lungfish_citizens/psycoop_woman_point.jan"},
@@ -2271,7 +2282,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v22\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v23\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

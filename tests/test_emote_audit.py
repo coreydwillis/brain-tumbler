@@ -43,6 +43,19 @@ class EmoteAuditTests(unittest.TestCase):
             self.assertIn(animation, outputs, name)
         self.assertGreaterEqual(len(outputs), 18)
 
+    def test_follow_uses_distinct_character_skeletons(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        for name, folder in {
+            "milla": "milla", "bobby": "bobby", "gloria": "gloria",
+            "fred": "fred_bonaparte", "fredtshirt": "fred_bonaparte",
+            "napoleon": "napoleon", "jasper": "jasper", "phantom": "phantom",
+            "knifethrower": "knifethrower", "augustus": "razdad", "milkman": "boyd/boydmilkcrate",
+        }.items():
+            self.assertEqual(animations[name], f"anims/{folder}/psycoop_follow.jan", name)
+
     def test_character_greeting_and_dance_cues(self):
         mods = ROOT / "src/mods"
         rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
