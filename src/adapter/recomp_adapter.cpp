@@ -8,6 +8,7 @@
 
 #include "adapter/game_menu_probe.h"
 #include "adapter/lua_adapter.h"
+#include "adapter/macos_press_and_hold.h"
 #include "adapter/recomp_input.h"
 #include "adapter/recomp_options.h"
 #include "adapter/recomp_plugin.h"
@@ -607,6 +608,7 @@ extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plu
     if (host->version != RECOMP_PLUGIN_VERSION) return nullptr;
     g_host = host;
 #ifdef __APPLE__
+    disable_macos_press_and_hold_for_process();
     // Recomp currently enlarges every small square render target. On macOS
     // that can corrupt ground textures, so keep the game's original size.
     const char* shadow_res = std::getenv("PSY_GFX_SHADOW_RES");
