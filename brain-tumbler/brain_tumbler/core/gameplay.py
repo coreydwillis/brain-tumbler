@@ -80,6 +80,7 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
     """
     tweaks = (
         ("standard_brain", gameplay.standard_brain),
+        ("shared_brain", not gameplay.standard_brain),
         ("peaceful_predators", not gameplay.hostile_camp_animals),
         ("protect_animals", gameplay.protect_animals),
         ("peaceful_enemies", not gameplay.enemies_attack),

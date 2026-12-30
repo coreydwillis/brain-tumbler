@@ -159,12 +159,22 @@ function PsyMuseumDoor(name, label, model, x, y, z, facing, level, title, doors,
 end
 
 function PsyMuseumGo(self)
-  PsyMuseumGoing, PsyMuseumGoingWait = self, 5
-  LoadNewLevel(self.PsyMuseumLevel)
+  PsyLauncherVisitMark(1)
+  local game = Global.saved and Global.saved.Global
+  if game then game.PsyMuseumExhibit = 1 end
+  PsyMuseumExhibitFinished = nil
+  PsyMuseumInExhibit = 1
+  -- The native hook records the visit on its next tick before the level loads.
+  PsyMuseumGoing, PsyMuseumGoingWait, PsyMuseumGoingStart = self, 5, 1
 end
 
 -- The game says nothing when it can't open a level.
 function PsyMuseumCheckDoor()
+  if PsyMuseumGoingStart then
+    PsyMuseumGoingStart = nil
+    LoadNewLevel(PsyMuseumGoing.PsyMuseumLevel)
+    return
+  end
   if PsyMuseumGoing then
     PsyMuseumGoingWait = PsyMuseumGoingWait - 1
     if PsyMuseumGoingWait <= 0 then
@@ -174,6 +184,10 @@ function PsyMuseumCheckDoor()
         PsyMuseumGoing.PsyMuseumPages = {"This level didn't open. Choose your PS2 disc image again in Brain Tumbler, in Settings > Cut Content."}
       end
       PsyMuseumRead(PsyMuseumGoing)
+      local game = Global.saved and Global.saved.Global
+      if game then game.PsyMuseumExhibit = nil end
+      PsyMuseumInExhibit = nil
+      PsyMuseumExhibitFinished = 1
       PsyMuseumGoing = nil
     end
   end
@@ -341,6 +355,10 @@ end
 
 -- Comes back in at the lodge's side door.
 function PsyMuseumReturn()
+  local game = Global.saved and Global.saved.Global
+  if game then game.PsyMuseumExhibit = nil end
+  PsyMuseumInExhibit = nil
+  PsyMuseumExhibitFinished = 1
   Global:save("teleport", "fromCAMA2", "levelLoad")
   LoadNewLevel("CALI")
 end
@@ -669,8 +687,10 @@ function PsyBrainAdd(menu)
     {key="join", x=-456, y=125, z=27},
     {key="profile", model="Suitcase_Tag", x=-509, y=-39, z=204, at={-544, -68, 198}, turn={20, 90, 95}, scale=4},
     {key="host", model="Raz_Bacon", x=-487, y=-45, z=-159, at={-526, -67, -179}, turn={-16, 90, 95}, scale=5},
-    {key="museum", model="Duster", x=-263, y=340, z=-301, at={-329, 425, -376}, turn={0, 0, 45}, scale=3}
   }
+  if PsyMuseumHasDoor then
+    menu.PsyEntries[4] = {key="museum", model="Duster", x=-263, y=340, z=-301, at={-329, 425, -376}, turn={0, 0, 45}, scale=3}
+  end
   PsyBrainText(menu)
   for i, spot in menu.PsyEntries do
     if spot.model then
@@ -909,6 +929,7 @@ function PsyMuseumDoorTick()
     PsyMuseumGalleryBuilt = nil
     PsyMuseumArrived, PsyMuseumLastY, PsyLauncherWayTicks = nil, nil, nil
   end
+  local game = Global.saved and Global.saved.Global
   if PsyMuseumEntering then
     PsyMuseumBlockSaves = 1
     if level ~= "CALI" then
@@ -919,7 +940,6 @@ function PsyMuseumDoorTick()
     end
     PsyMuseumEntering, PsyMuseumTries, PsyMuseumWait = nil, nil, nil
   end
-  local game = Global.saved and Global.saved.Global
   if game and game.PsyLauncherVisit then
     if level ~= "STMU" and level ~= "CABU" then
       PsyMuseumBlockSaves = 1
@@ -944,6 +964,36 @@ end
 -- Returns 1 in the museum, so that no other level is started. The library sets PsyMuseumHasDoor when the
 -- game wasn't started in a leftover level or the museum, or once the player has left it.
 function PsyMuseumTick()
+  local level = strupper(GetCurrentLevelName and GetCurrentLevelName() or "")
+  local game = Global and Global.saved and Global.saved.Global
+  if game and game.PsyMuseumExhibit then PsyMuseumInExhibit = 1 end
+  if level == "CALI" and PsyMuseumInExhibit and not PsyMuseumGoing then
+    PsyMuseumInExhibit = nil
+    PsyMuseumExhibitFinished = 1
+    if game then game.PsyMuseumExhibit = nil end
+  end
+  -- Return to the lodge even if the game clears its saved state on Quit to Title.
+  if level == "STMU" and PsyMuseumInExhibit then
+    if game then game.PsyMuseumExhibit = nil end
+    PsyMuseumInExhibit = nil
+    PsyMuseumEntering = 1
+  end
+  -- A Museum launched from Cut Content has no start-menu door.
+  if not PsyMuseumHasDoor and PsyMuseumEntering and
+     (PsyLauncherOn("cut_level_museum") or PsyLauncherOn("cut_level_museum_doors")) then
+    if level ~= "CALI" then
+      PsyMuseumBlockSaves = 1
+      if PsyLauncherSavesBlocked and level ~= "" then PsyMuseumDoorLoad(level) end
+      return 1
+    end
+    PsyMuseumEntering, PsyMuseumTries, PsyMuseumWait = nil, nil, nil
+  end
+  -- The shared menu can work without save protection. The Museum door still needs it.
+  if PsySharedBrain and not PsyMuseumHasDoor and not PsyLauncherOn("cut_level_museum") and
+     not PsyLauncherOn("cut_level_museum_doors") then
+    if level == "STMU" and Global and Global.levelScript then PsyMuseumAddMenuDoor() end
+    return
+  end
   if PsyMuseumHasDoor then
     if Global.levelScript then
       return PsyMuseumDoorTick()

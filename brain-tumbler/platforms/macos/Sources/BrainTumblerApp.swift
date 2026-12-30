@@ -120,6 +120,7 @@ struct GameplayData: Equatable {
     func tweakList(fixes: ModernizationFixesData) -> String {
         let options: [(String, Bool)] = [
             ("standard_brain", UserDefaults.standard.bool(forKey: "standardBrain")),
+            ("shared_brain", !UserDefaults.standard.bool(forKey: "standardBrain")),
             ("peaceful_predators", !hostile_camp_animals),
             ("protect_animals", protect_animals),
             ("peaceful_enemies", !enemies_attack),

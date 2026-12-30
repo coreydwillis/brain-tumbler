@@ -611,7 +611,7 @@ int main(void) {
     scenario("unlocks in a mind", "unlock_powers,unlock_items", MIND_BEFORE, MIND);
     scenario("multiplayer", "unlock_powers,unlock_items,unlimited_lives,protect_animals", "__psycoop_helpers_loaded = 1", MULTIPLAYER_CHECK);
     scenario("multiplayer stopped on the same menu", "shared_brain", "__psycoop_helpers_loaded = 1 BrainTumblerStopped = 1 ran = 0 function PsyMuseumTick() ran = 1 return 1 end",
-             "expect(ran == 1, 'the launcher script runs again')\n");
+             "function PsyMuseumTick() ran = 1 return 1 end PsyLauncherTick() expect(ran == 1, 'the launcher script runs again')\n");
 
     /* A leftover level starts only with saving off, and the player can leave it by the start menu */
     scenario("leftover level with saving on", "cut_level_test_cubegravity", CUT_BEFORE, "expect(count('new game') == 0, 'stays out')\n");
@@ -724,7 +724,7 @@ int main(void) {
              "local complete = openfile function openfile(name) if name == 'WorkResource/PCLevelPackFiles/brain-tumbler-MUSGALLERY.txt' then return 1 end end\n"
              "expect(not PsyMuseumHasGallery(), 'an incomplete gallery stays hidden') openfile = complete\n"
              "arrive('CALI') ticks(2) expect(stands.PsyMuseumGalleryDoor, 'the gallery has a door in the lodge')\n"
-             "stands.PsyMuseumGalleryDoor:onItem('') expect(count('load MUSGALLERY') == 1, 'the door opens the gallery')\n"
+             "stands.PsyMuseumGalleryDoor:onItem('') PsyLauncherTick() expect(count('load MUSGALLERY') == 1, 'the door opens the gallery')\n"
              "px, py, pz = 0, 0, 0 arrive('MUSG') ticks(4)\n"
              "expect(PsyLauncherSavesBlocked and stands.PsyMuseumVaultReel and stands.PsyMuseumCircusFlaps, 'the gallery has both exhibits')\n"
              "local a, b = stands.PsyMuseumVaultReel, stands.PsyMuseumCircusFlaps\n"
@@ -733,11 +733,30 @@ int main(void) {
              "local all = made ticks(4) expect(made == all, 'the gallery is built once')\n"
              "stands.PsyMuseumReturn:onItem('') expect(count('load CALI') > 0, 'the gallery leads back to the lodge')\n");
     visit();
+    scenario_with("return from a museum exhibit to the title", "cut_level_museum_doors", MUSEUM_BEFORE, TALK,
+             "PsyLauncherSavesBlocked = 1 PsyLauncherVisitMark(1) level = 'CALI' PsyMuseumGo({PsyMuseumLevel = 'ACTIONLAND'})\n"
+             "expect(Global.saved.Global.PsyMuseumExhibit, 'the exhibit remembers the museum')\n"
+             "level = 'ACTI' PsyMuseumInExhibit = nil PsyMuseumTick() Global.saved = {} level = 'STMU' PsyLauncherSavesBlocked = 1 PsyMuseumTick()\n"
+             "expect(count('load CALI') > 0 and PsyMuseumBlockSaves, 'title returns to the museum')\n"
+             "level = 'CALI' PsyMuseumTick() PsyMuseumReturn() expect(not (Global.saved and Global.saved.Global and Global.saved.Global.PsyMuseumExhibit), 'the lodge clears the exhibit mark')\n");
+    visit();
+    /* Loading a level or quitting to title can discard both Lua and saved state. */
+    g_psy_saves_blocked = 1;
+    scenario_with("entering an exhibit before Lua resets", "cut_level_museum_doors", MUSEUM_BEFORE, TALK,
+             "arrive('CALI') PsyMuseumGo({PsyMuseumLevel = 'ACTIONLAND'})\n"
+             "expect(not (count('load ACTIONLAND') > 0), 'load waits for the native hook')\n");
+    if (!g_psy_museum_exhibit) g_failures++;
+    scenario_next("quitting an exhibit with fresh Lua", MUSEUM_BEFORE, "level = 'STMU'\n",
+             "expect(count('load CALI') > 0, 'title returns to the lodge without saved state')\n");
+    scenario_next("arriving back in the lodge with fresh Lua", MUSEUM_BEFORE, "level = 'CALI'\n",
+             "expect(not PsyMuseumInExhibit and PsyMuseumExhibitFinished, 'the exhibit is cleared')\n");
+    if (g_psy_museum_exhibit) g_failures++;
+    visit();
     scenario_with("museum with the PS2 levels", "cut_level_museum_doors,unlimited_lives", MUSEUM_BEFORE, TALK,
              "expect(raz.stats.dartLives == 5, 'the options still work')\n"
-             "arrive('CALI') ticks(15) stands.PsyMuseumDoor:onItem('') expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
+             "arrive('CALI') ticks(15) stands.PsyMuseumDoor:onItem('') PsyLauncherTick() expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
              "ticks(5) expect(talks[stands.PsyMuseumDoor] == 'Talk' and strfind(stands.PsyMuseumDoor.PsyMuseumPages[1], 'open'), 'says so when it does not')\n"
-             "for i, s in PsyMuseumSecrets do if s.level then stands['PsyMuseum' .. s.name]:onItem('')\n"
+             "for i, s in PsyMuseumSecrets do if s.level then stands['PsyMuseum' .. s.name]:onItem('') PsyLauncherTick()\n"
              "  expect(count('load ' .. s.level) == 1, 'a hidden door opens') end end PsyMuseumGoing = nil\n"
              "local loads = count('load CALI') labels = 0 arrive('ACTI') PsyLauncherTick()\n"
              "expect(count('load CALI') == loads and labels == 1 and stands.PsyMuseumReturn.x == -1424, 'stays in ActionLand')\n"
@@ -816,6 +835,12 @@ int main(void) {
              "BrainTumblerMultiplayer=nil PsyBrainTick(m) expect(not BrainTumblerMultiplayer, 'does not reopen')\n");
     if (g_psy_start_join) { g_failures++; printf("FAILED: Join request was not consumed\n"); }
     unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
+    g_psy_saves_switch = NULL;
+    scenario("shared brain without save protection", "shared_brain", DOOR_BEFORE,
+             "expect(PsySharedBrain and Global.levelScript.PsyEntries and getn(Global.levelScript.PsyEntries) == 3, 'shared menu without museum')\n");
+    g_psy_saves_switch = switch_saves;
+    scenario("shared brain after single player", "shared_brain", DOOR_BEFORE,
+             "expect(PsySharedBrain and Global.levelScript.PsyEntries and Global.levelScript.Doors[6], 'shared brain restored')\n");
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
     g_psy_saves_blocked = 0;
     scenario("museum door, but the lodge won't load", "unlimited_lives", DOOR_BEFORE, DOOR_FAILS);

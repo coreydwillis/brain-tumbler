@@ -25,7 +25,7 @@ from brain_tumbler.core.graphics import (
 
 ROOT = Path(__file__).resolve().parents[1]
 ALL_TWEAKS = (
-    "peaceful_predators,protect_animals,peaceful_enemies,one_hit_ko,original_meat_circus,damage_150,enemy_health_500,enemy_speed_150,"
+    "shared_brain,peaceful_predators,protect_animals,peaceful_enemies,one_hit_ko,original_meat_circus,damage_150,enemy_health_500,enemy_speed_150,"
     "gravity_150,player_speed_200,player_size_165,disable_camera_shake,regenerate_health,unlimited_lives,unlimited_ammo,"
     "unlock_powers,unlock_items,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire,fix_start_camera"
 )
@@ -66,8 +66,14 @@ def names(tweaks: str) -> list[str]:
 class TestGameplay(unittest.TestCase):
     def test_defaults_only_fix_bugs(self) -> None:
         self.assertEqual(build_tweak_list(GameplaySettings(), ModernizationFixes()),
-                         "fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire,fix_start_camera")
+                         "shared_brain,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire,fix_start_camera")
         self.assertEqual(load_gameplay_settings({}), GameplaySettings())
+
+    def test_standard_brain_omits_shared_brain(self) -> None:
+        settings = GameplaySettings(standard_brain=True)
+        tweaks = build_tweak_list(settings, ModernizationFixes()).split(",")
+        self.assertIn("standard_brain", tweaks)
+        self.assertNotIn("shared_brain", tweaks)
 
     def test_every_option_adds_its_tweak(self) -> None:
         self.assertEqual(build_tweak_list(*everything_on()), ALL_TWEAKS)
@@ -85,6 +91,8 @@ class TestGameplay(unittest.TestCase):
     def test_the_game_script_knows_every_name(self) -> None:
         script = (ROOT.parent / "shared/tweaks/tweaks.lua").read_text(encoding="utf-8")
         for name in names(ALL_TWEAKS):
+            if name == "shared_brain":  # handled by the native loader
+                continue
             self.assertIn(f'"{name}"', script)
 
     def test_every_platform_sends_every_name(self) -> None:
@@ -103,6 +111,8 @@ class TestGameplay(unittest.TestCase):
     def test_the_shared_list_has_every_option(self) -> None:
         listed = [option["launcher"] for option in OPTIONS]
         for name in names(ALL_TWEAKS):
+            if name == "shared_brain":  # internal launcher flag
+                continue
             self.assertIn("fix_" if name.startswith("fix_") else name, listed)
         self.assertEqual(len(listed), len({name for name in listed}))
 
