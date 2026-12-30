@@ -68,6 +68,7 @@ struct CoopConfig {
     bool attack_passive_animals = true; // Whether non-aggressive animals (squirrels, birds, bunnies, fish) can be attacked (OFF = safe/unattackable)
     bool peaceful_aggressive_animals = false; // Whether aggressive animals (bears, cougars, rats, etc.) are peaceful & unattackable
     bool disable_camera_shake = false;
+    bool narrative_combat = false;
     bool regenerate_health = false;
     bool unlimited_lives = false;
     bool unlimited_ammo = false;
@@ -210,6 +211,7 @@ inline void apply_config_setting(CoopConfig& cfg, const std::string& key, const 
     else if (key == "protect_passive_animals") { cfg.attack_passive_animals = !parse_bool_str(val, !cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
     else if (key == "peaceful_aggressive_animals" || key == "peaceful_animals") { cfg.peaceful_aggressive_animals = parse_bool_str(val, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
     else if (key == "disable_camera_shake") cfg.disable_camera_shake = parse_bool_str(val, cfg.disable_camera_shake);
+    else if (key == "narrative_combat") cfg.narrative_combat = parse_bool_str(val, cfg.narrative_combat);
     else if (key == "regenerate_health") cfg.regenerate_health = parse_bool_str(val, cfg.regenerate_health);
     else if (key == "unlimited_lives") cfg.unlimited_lives = parse_bool_str(val, cfg.unlimited_lives);
     else if (key == "unlimited_ammo") cfg.unlimited_ammo = parse_bool_str(val, cfg.unlimited_ammo);
@@ -444,6 +446,7 @@ inline CoopConfig load_coop_config(const std::string& ini_path = "brain-tumbler.
     if (const char* v = std::getenv("BRAIN_TUMBLER_ATTACK_PASSIVE_ANIMALS")) { cfg.attack_passive_animals = parse_bool_str(v, cfg.attack_passive_animals); cfg.attack_passive_animals_set = true; }
     if (const char* v = std::getenv("BRAIN_TUMBLER_PEACEFUL_AGGRESSIVE_ANIMALS")) { cfg.peaceful_aggressive_animals = parse_bool_str(v, cfg.peaceful_aggressive_animals); cfg.peaceful_aggressive_animals_set = true; }
     if (const char* v = std::getenv("BRAIN_TUMBLER_DISABLE_CAMERA_SHAKE")) cfg.disable_camera_shake = parse_bool_str(v, cfg.disable_camera_shake);
+    if (const char* v = std::getenv("BRAIN_TUMBLER_NARRATIVE_COMBAT")) cfg.narrative_combat = parse_bool_str(v, cfg.narrative_combat);
     if (const char* v = std::getenv("BRAIN_TUMBLER_REGENERATE_HEALTH")) cfg.regenerate_health = parse_bool_str(v, cfg.regenerate_health);
     if (const char* v = std::getenv("BRAIN_TUMBLER_UNLIMITED_LIVES")) cfg.unlimited_lives = parse_bool_str(v, cfg.unlimited_lives);
     if (const char* v = std::getenv("BRAIN_TUMBLER_UNLIMITED_AMMO")) cfg.unlimited_ammo = parse_bool_str(v, cfg.unlimited_ammo);

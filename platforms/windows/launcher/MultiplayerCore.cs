@@ -50,6 +50,7 @@ namespace BrainTumblerMultiplayer
         public int PlayerScalePct = 100;
         public bool OneHitKo = false;
         public bool DisableCameraShake = false;
+        public bool NarrativeCombat = false;
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
         public bool UnlimitedAmmo = false;
@@ -1167,6 +1168,7 @@ namespace BrainTumblerMultiplayer
                 "player_scale_pct = " + Clamp(opts.PlayerScalePct, 50, 175),
                 "one_hit_ko = " + (opts.OneHitKo ? "true" : "false"),
                 "disable_camera_shake = " + (opts.DisableCameraShake ? "true" : "false"),
+                "narrative_combat = " + (opts.NarrativeCombat ? "true" : "false"),
                 "regenerate_health = " + (opts.RegenerateHealth ? "true" : "false"),
                 "unlimited_lives = " + (opts.UnlimitedLives ? "true" : "false"),
                 "unlimited_ammo = " + (opts.UnlimitedAmmo ? "true" : "false"),

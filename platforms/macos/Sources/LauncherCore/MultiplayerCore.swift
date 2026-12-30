@@ -179,6 +179,7 @@ public struct CoopLaunchConfig: Sendable {
     public var playerScalePct: Int
     public var oneHitKo: Bool
     public var disableCameraShake = false
+    public var narrativeCombat = false
     public var regenerateHealth = false
     public var unlimitedLives = false
     public var unlimitedAmmo = false
@@ -1420,6 +1421,7 @@ public enum GameLauncher {
         env["BRAIN_TUMBLER_PLAYER_SCALE_PCT"] = String(max(50, min(175, config.playerScalePct)))
         env["BRAIN_TUMBLER_ONE_HIT_KO"] = config.oneHitKo ? "1" : "0"
         env["BRAIN_TUMBLER_DISABLE_CAMERA_SHAKE"] = config.disableCameraShake ? "1" : "0"
+        env["BRAIN_TUMBLER_NARRATIVE_COMBAT"] = config.narrativeCombat ? "1" : "0"
         env["BRAIN_TUMBLER_REGENERATE_HEALTH"] = config.regenerateHealth ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_LIVES"] = config.unlimitedLives ? "1" : "0"
         env["BRAIN_TUMBLER_UNLIMITED_AMMO"] = config.unlimitedAmmo ? "1" : "0"
