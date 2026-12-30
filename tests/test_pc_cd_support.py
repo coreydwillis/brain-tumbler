@@ -17,6 +17,58 @@ from brain_tumbler_multiplayer import core, pc_cd  # noqa: E402
 
 
 class TestPcCdSupport(unittest.TestCase):
+    def test_apply_patch_requires_windows(self) -> None:
+        with patch.object(pc_cd.sys, "platform", "linux"), \
+                patch.object(pc_cd, "backup_for_patch_104") as backup, \
+                patch.object(pc_cd.subprocess, "run") as run:
+            with self.assertRaisesRegex(ValueError, "requires Windows"):
+                pc_cd.apply_patch_104(Path("game"), Path("patch.exe"))
+            backup.assert_not_called()
+            run.assert_not_called()
+
+    def test_apply_patch_backs_up_before_running_and_checks_result(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            game, installer, backup = root / "game", root / "patch.exe", root / "backup"
+            installer.write_bytes(b"patch")
+            events = []
+
+            def make_backup(*args):
+                events.append("backup")
+                return backup
+
+            def run_installer(*args, **kwargs):
+                events.append("run")
+                launched = Path(args[0][0])
+                self.assertNotEqual(launched, installer)
+                self.assertEqual(launched.read_bytes(), installer.read_bytes())
+                self.assertEqual(kwargs["cwd"], game)
+                return SimpleNamespace(returncode=0)
+
+            with patch.object(pc_cd.sys, "platform", "win32"), \
+                    patch.object(pc_cd, "backup_for_patch_104", side_effect=make_backup), \
+                    patch.object(core, "is_official_patch_104", return_value=True), \
+                    patch.object(pc_cd.subprocess, "run", side_effect=run_installer), \
+                    patch.object(core, "detect_windows_exe_variant", return_value="cd_104"):
+                self.assertEqual(pc_cd.apply_patch_104(game, installer), backup)
+            self.assertEqual(events, ["backup", "run"])
+
+            with patch.object(pc_cd.sys, "platform", "win32"), \
+                    patch.object(pc_cd, "backup_for_patch_104", return_value=backup), \
+                    patch.object(core, "is_official_patch_104", return_value=False), \
+                    patch.object(pc_cd.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "verification failed"):
+                    pc_cd.apply_patch_104(game, installer)
+                run.assert_not_called()
+
+            with patch.object(pc_cd.sys, "platform", "win32"), \
+                    patch.object(pc_cd, "backup_for_patch_104", return_value=backup), \
+                    patch.object(core, "is_official_patch_104", return_value=True), \
+                    patch.object(pc_cd.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                    patch.object(core, "detect_windows_exe_variant", return_value="cd_unpatched"):
+                with self.assertRaisesRegex(ValueError, "not detected"):
+                    pc_cd.apply_patch_104(game, installer)
+
     def test_detect_windows_exe_variant(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             game_dir = Path(tmp).resolve()
@@ -56,6 +108,22 @@ class TestPcCdSupport(unittest.TestCase):
             (game_dir / "steam_api.dll").write_bytes(b"steam")
             with patch.object(core, "_sha256_file", return_value=core.PC_CD_104_EXE_SHA256):
                 self.assertEqual(core.detect_install_edition(game_dir), "Steam (Proton)")
+
+    def test_steam_markers_reject_damaged_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.assertTrue(core.is_steam_install(root / "steamapps" / "common" / "Psychonauts"))
+            self.assertTrue(core.is_steam_install(root / "SteamApps" / "common" / "Psychonauts"))
+            self.assertFalse(core.is_steam_install(root / "steamapps-backup" / "Psychonauts"))
+            game = root / "game"
+            game.mkdir()
+            for marker in ("steam_api.dll", "libsteam_api.so", "steam_appid.txt"):
+                with self.subTest(marker=marker):
+                    path = game / marker
+                    path.write_bytes(b"steam")
+                    self.assertTrue(core.is_steam_install(game))
+                    path.unlink()
+            self.assertFalse(core.is_steam_install(game))
 
     def test_is_official_patch_104(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,6 +181,22 @@ class TestPcCdSupport(unittest.TestCase):
             self.assertEqual(len(restored), 38)
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
             self.assertEqual(readme.read_bytes(), b"orig:ReadMe.txt")
+
+            # A failed installer can leave the executable unrecognized.
+            exe.write_bytes(b"partial-exe")
+            with patch.object(core, "detect_windows_exe_variant", return_value=""):
+                with self.assertRaisesRegex(ValueError, "verified PC CD"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir)
+                pc_cd.restore_unpatched_backup(game_dir, backup_dir, allow_damaged=True)
+            with patch.object(core, "detect_windows_exe_variant", return_value="gog_modern"):
+                with self.assertRaisesRegex(ValueError, "verified PC CD"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir, allow_damaged=True)
+            (game_dir / "steam_appid.txt").write_text("test", encoding="utf-8")
+            with patch.object(core, "detect_windows_exe_variant", return_value=""):
+                with self.assertRaisesRegex(ValueError, "verified PC CD"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir, allow_damaged=True)
+            (game_dir / "steam_appid.txt").unlink()
+            self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
 
             outside = root / "outside.txt"
             outside.write_bytes(b"outside")

@@ -126,7 +126,7 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
 - **Future CD decompilation:** The unpatched CD executable is a separate binary (2005-04-04 build, wrapped in SecuROM). It is not compatible with the exact Steam/GOG static recompilation target hash. Any future decomp/analysis work would target the unpacked/1.04 executable separately and keep CD hashes out of Steam/GOG checks.
 - **Launcher CD install support (#233):**
   - Launchers and `problem_report.store()` detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1c...` unpatched and `8909288f...` for 1.04) and Windows `FindGameDir()` checks the default `Double Fine Productions\Psychonauts` folders.
-  - Support user-supplied official **1.04 patch** with hash verification and automatic backup of original files (no hosted patch files or DRM bypasses).
+  - The Windows patch helper verifies a user-supplied official **1.04 patch** and backs up the original files before opening the patch wizard. No patch files are hosted.
   - Add optional **Majesco Logo** extra sourced from the user's own CD install (`WorkResource/cutscenes/prerendered/MajescoLogo.bik`) or InstallShield cabinet extraction.
   - Add optional **4:3 Videos** pillarbox toggle so full-frame cutscenes play at original proportions on widescreen displays.
   - Keep **Original Meat Circus** toggles modular on modern Steam/GOG installs alongside widescreen and modern fixes.

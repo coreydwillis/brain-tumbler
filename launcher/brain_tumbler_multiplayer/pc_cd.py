@@ -7,6 +7,9 @@ from __future__ import annotations
 import json
 import shutil
 import stat
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 from . import core
@@ -202,7 +205,38 @@ def backup_for_patch_104(
     return dest_root
 
 
-def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
+def apply_patch_104(
+    game_dir: Path,
+    patch_installer: Path,
+    backup_dir: Path | None = None,
+) -> Path:
+    """Back up the CD files and run the verified official Windows patch wizard.
+
+    The wizard controls its destination. Select game_dir in the wizard.
+    A failed or cancelled installation leaves the backup available for recovery.
+    """
+    if sys.platform != "win32":
+        raise ValueError("The official patch installer requires Windows.")
+    game_dir = game_dir.resolve()
+    patch_installer = patch_installer.absolute()
+    backup = backup_for_patch_104(game_dir, patch_installer, backup_dir)
+    # Verify the private copy that will actually be executed.
+    with tempfile.TemporaryDirectory(prefix="brain-tumbler-patch-") as temp:
+        executable = Path(temp) / patch_installer.name
+        shutil.copyfile(patch_installer, executable)
+        if not core.is_official_patch_104(executable):
+            raise ValueError(f"Patch verification failed. Backup is at {backup}.")
+        print(f"Backup created: {backup}", flush=True)
+        print(f"Select this game directory in the patch wizard: {game_dir}", flush=True)
+        result = subprocess.run([str(executable)], cwd=game_dir, check=False)
+    if result.returncode != 0:
+        raise ValueError(f"Patch installer exited with code {result.returncode}. Backup is at {backup}.")
+    if core.detect_windows_exe_variant(game_dir) != "cd_104":
+        raise ValueError(f"Patch 1.04 was not detected in the selected game directory. Backup is at {backup}.")
+    return backup
+
+
+def restore_unpatched_backup(game_dir: Path, backup_dir: Path, *, allow_damaged: bool = False) -> list[str]:
     """Verify backup manifest hashes and restore backed-up files into game_dir."""
     _reject_link_components(game_dir)
     _reject_link_components(backup_dir)
@@ -224,8 +258,11 @@ def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
         raise ValueError("Backup manifest must contain exactly the patch 1.04 file set.")
     if files["Psychonauts.exe"] != core.PC_CD_UNPATCHED_EXE_SHA256:
         raise ValueError("Backup manifest has an unexpected executable hash.")
-    if core.detect_windows_exe_variant(game_dir) not in ("cd_104", "cd_unpatched"):
-        raise ValueError("Restore requires a verified PC CD installation.")
+    variant = core.detect_windows_exe_variant(game_dir)
+    if variant not in ("cd_104", "cd_unpatched"):
+        if (not allow_damaged or variant or core.is_steam_install(game_dir)
+                or _find_case_insensitive(game_dir, "WorkResource/Scripts/packfile/common.lpf") is None):
+            raise ValueError("Restore requires a verified PC CD installation or an explicitly selected damaged install.")
 
     # Verify every file before modifying game_dir.
     verified: list[tuple[str, Path, Path]] = []
@@ -309,9 +346,16 @@ def main(argv: list[str] | None = None) -> int:
     p_backup.add_argument("patch_installer", type=Path)
     p_backup.add_argument("--out", type=Path, default=None, help="Backup folder (default: <game_dir>/brain_tumbler_backup_unpatched).")
 
+    p_apply = sub.add_parser("apply", help="Back up the CD files and run the verified official patch wizard on Windows.")
+    p_apply.add_argument("game_dir", type=Path)
+    p_apply.add_argument("patch_installer", type=Path)
+    p_apply.add_argument("--out", type=Path, default=None, help="Backup folder (default: <game_dir>/brain_tumbler_backup_unpatched).")
+
     p_restore = sub.add_parser("restore", help="Restore a verified unpatched PC CD backup.")
     p_restore.add_argument("game_dir", type=Path)
     p_restore.add_argument("backup_dir", type=Path)
+    p_restore.add_argument("--allow-damaged", action="store_true",
+                           help="Allow an unrecognized executable after a failed CD patch.")
 
     p_logo = sub.add_parser("install-logo", help="Copy MajescoLogo.bik from an owned CD install into target_dir.")
     p_logo.add_argument("cd_dir", type=Path)
@@ -339,8 +383,12 @@ def main(argv: list[str] | None = None) -> int:
             dest = backup_for_patch_104(args.game_dir, args.patch_installer, args.out)
             print(f"Backup created: {dest}")
             return 0
+        if args.cmd == "apply":
+            dest = apply_patch_104(args.game_dir, args.patch_installer, args.out)
+            print(f"Patch 1.04 detected. Backup: {dest}")
+            return 0
         if args.cmd == "restore":
-            restored = restore_unpatched_backup(args.game_dir, args.backup_dir)
+            restored = restore_unpatched_backup(args.game_dir, args.backup_dir, allow_damaged=args.allow_damaged)
             print(f"Restored {len(restored)} files.")
             return 0
         if args.cmd == "install-logo":
