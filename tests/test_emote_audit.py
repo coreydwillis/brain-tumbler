@@ -42,7 +42,7 @@ class EmoteAuditTests(unittest.TestCase):
             self.assertTrue(animation.endswith("follow.jan"), name)
             self.assertIn(animation, outputs, name)
         selected = {animation for animation in animations.values() if animation.endswith("follow.jan")}
-        self.assertEqual(len(outputs), 40)
+        self.assertEqual(len(outputs), 41)
         self.assertEqual(outputs, selected)
 
     def test_follow_uses_distinct_character_skeletons(self):
@@ -83,7 +83,7 @@ class EmoteAuditTests(unittest.TestCase):
         rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
                                 (mods / "emote_tables.h").read_text(encoding="utf-8"))
         animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
-        for name, rig in {"lungfishofficer": "male",
+        for name, rig in {"zealot": "mini", "lungfishofficer": "male",
                           "lungfishgent": "male", "lungfishlady": "woman"}.items():
             self.assertEqual(animations[name], f"anims/lungfish_citizens/psycoop_{rig}_follow.jan", name)
 

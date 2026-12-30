@@ -2155,6 +2155,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/megacensor/idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/megacensor/psycoop_follow.jan"},
             {"anims/thistles/thistletalk.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/thistles/psycoop_follow.jan"},
             {"anims/flowers/flowtalk.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/flowers/psycoop_follow.jan"},
+            {"anims/lungfish_citizens/lfcmini_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lungfish_citizens/psycoop_mini_follow.jan"},
             {"anims/lungfish_citizens/zealot_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lungfish_citizens/psycoop_male_follow.jan"},
             {"anims/lungfish_citizens/idle1_woman.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lungfish_citizens/psycoop_woman_follow.jan"},
             // The Lungfish lady has one more joint than her neighbors, so their animations don't fit her as they are
