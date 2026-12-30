@@ -977,6 +977,7 @@ void CoopNetworkManager::become_host(EngineAdapter& adapter) {
         ice_active_ = false;
         relay_registered_ = false;
         relay_register_blocked_ = false;
+        relay_host_secret_.clear();
         host_link_ready_ = false;
         relay_proving_ = false;
         relay_proof_asked_.reset();
@@ -1639,6 +1640,7 @@ void CoopNetworkManager::configure_relay(const std::string& relay_host,
     relay_host_name_ = relay_host;
     relay_registered_ = false;
     relay_register_blocked_ = false;
+    relay_host_secret_.clear();
     relay_proving_ = false;
     relay_proof_asked_.reset();
     signature_required_ = false;
@@ -1957,7 +1959,8 @@ void CoopNetworkManager::stop() {
         for (int rep = 0; rep < 3; ++rep) send_now_to_host(w.bytes());
     }
     if (relay_enabled_ && role_ == NetworkRole::Host && !relay_room_code_.empty()) {
-        const std::string unreg = "PSYRELAY1|UNREGISTER|" + relay_room_code_;
+        std::string unreg = "PSYRELAY1|UNREGISTER|" + relay_room_code_;
+        if (!relay_host_secret_.empty()) unreg += "|" + relay_host_secret_;
         transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(unreg.begin(), unreg.end()));
     }
 
@@ -2059,6 +2062,7 @@ void CoopNetworkManager::stop() {
     client_join_wait_sec_ = 0.0f;
     relay_registered_ = false;
     relay_register_blocked_ = false;
+    relay_host_secret_.clear();
     host_link_ready_ = false;
     relay_heartbeat_accum_ = 0.0f;
     last_local_level_.clear();
@@ -6069,6 +6073,7 @@ void CoopNetworkManager::register_room(const std::string& proof) {
         << (public_listing_ && may_list_publicly() ? "1" : "0") << "|" << (password_hash_.empty() ? "0" : "1") << "|" << sname
         << "|" << kGameId << "|" << static_cast<unsigned>(kProtocolVersion);
     if (!proof.empty()) oss << "|" << proof;
+    if (!relay_host_secret_.empty()) oss << "|" << relay_host_secret_;
     const std::string msg = oss.str();
     transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(msg.begin(), msg.end()));
     relay_asked_ = std::chrono::steady_clock::now();
@@ -6096,12 +6101,19 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
     const std::string& cmd = parts[1];
     relay_answered_ = true;
     if (cmd == "REGISTERED" && role_ == NetworkRole::Host && parts.size() >= 3) {
+        if (parts.size() >= 6 && parts[5].size() == 32 &&
+            std::all_of(parts[5].begin(), parts[5].end(), [](unsigned char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            })) {
+            relay_host_secret_ = parts[5];
+        }
         if (relay_asked_) {
             // Lets the online list show how far this room is. Servers before 2.3 ignore it.
             const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *relay_asked_);
             relay_asked_.reset();
-            const std::string ping = "PSYRELAY1|HOST_PING|" + relay_room_code_ + "|" +
-                                     std::to_string(std::clamp<long long>(took.count(), 1, 5000));
+            std::string ping = "PSYRELAY1|HOST_PING|" + relay_room_code_ + "|" +
+                               std::to_string(std::clamp<long long>(took.count(), 1, 5000));
+            if (!relay_host_secret_.empty()) ping += "|" + relay_host_secret_;
             transport_.send_to(relay_endpoint_, std::vector<std::uint8_t>(ping.begin(), ping.end()));
         }
         if (!relay_registered_) {

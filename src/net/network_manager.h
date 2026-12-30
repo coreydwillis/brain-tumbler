@@ -714,6 +714,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> relay_proof_asked_; // the first time for this room
     bool relay_registered_ = false;
     bool relay_register_blocked_ = false;
+    std::string relay_host_secret_;     // returned by PsyNet 2.8+ in REGISTERED; optional for older servers
     bool signature_required_ = false;   // the server lists only rooms that official releases signed
     bool told_not_listed_ = false;
     bool relay_answered_ = false;       // the PsyNet server has said anything about this room
