@@ -2345,7 +2345,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     }
     // A Co-op level can contain story gates. Reload it with a new game state when
     // leaving the story, and restore the recorded story values when returning.
-    if (connected_ && lua_ready && !dedicated_server()) {
+    // A joining client needs the host's complete story before preserving it for a mode change.
+    const bool mode_story_ready = role_ != NetworkRole::Client || (!catching_up_ && story_received());
+    if (connected_ && lua_ready && !dedicated_server() && mode_story_ready) {
         const auto mode = session_.global_sync_table().get("gamemode");
         if (mode && std::holds_alternative<std::string>(*mode)) {
             const std::string& name = std::get<std::string>(*mode);
