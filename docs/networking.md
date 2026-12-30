@@ -4,6 +4,10 @@ How the games in a room talk to each other. For the online server and how player
 
 The code is in `src/net/`: `network_manager.cpp` (what each message does), `peer_channel.h` (delivery), `packet.h` and `serializer.h` (message formats), and `psynet.cpp` and `udp_transport.cpp` (sending the bytes).
 
+## Protocol 13
+
+Narrative Combat is a shared host rule. Protocol 13 keeps games that do not know this rule from joining the same session. The PsyNet 2.8 server accepts numeric game versions. Before releasing a protocol 13 build, update the Psychonauts version in the PsyNet game registry and publish the updated server metadata. The pinned server remains compatible with the wire format.
+
 ## Switching out of Co-op
 
 When the host selects another mode, each player reloads their current map with a fresh game state. This removes story gates left by Co-op. Switching between non-story modes does not reload the map. Returning to Co-op reloads with the host's saved story values. The host sends progression, world events and collected items in order before clients reload, including players who joined during another mode or reconnected. Replay is negotiated during the handshake and requires the reliable channel. Older hosts and clients retain their existing local-snapshot behavior, so all players need an updated build for late-join restoration. Players use the map's normal spawn point on reload.
