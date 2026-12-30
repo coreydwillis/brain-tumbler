@@ -168,7 +168,7 @@ void run(const std::string& script) {
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
                              "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
-                             "tick_mode_aura"})
+                             "tick_mode_aura", "local_emote_fx", "remote_emote_fx"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -551,6 +551,22 @@ void test_mode_aura_pulse() {
 }
 
 
+void test_emote_duration_units() {
+    run(R"(
+        __psycoop_puppets = {[1] = {}}
+        __psycoop_puppet_anims = {}
+        __psycoop_puppet_emote_ticks = {}
+        __psycoop_puppet_seeker = {}
+        __psycoop_local_emote_fx("test", 140)
+        __psycoop_remote_emote_fx(1, "test", 140)
+        assert(__psycoop_local_emote_ticks == 140)
+        assert(__psycoop_puppet_emote_ticks[1] == __psycoop_local_emote_ticks)
+        __psycoop_local_emote_fx(nil)
+        __psycoop_remote_emote_fx(1, nil)
+        assert(__psycoop_local_emote_ticks == 66 and __psycoop_puppet_emote_ticks[1] == 66)
+    )");
+}
+
 int main() {
     test_each_move();
     test_moves_in_a_row();
@@ -564,5 +580,6 @@ int main() {
     test_objective_beacon_colors();
     test_puppet_role_transitions();
     test_mode_aura_pulse();
+    test_emote_duration_units();
     std::cout << "test_remote_effects: ok\n";
 }

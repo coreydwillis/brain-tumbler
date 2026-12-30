@@ -4566,7 +4566,7 @@ R"lua(    function __psycoop_set_frozen(frozen)
         end
         __psycoop_local_emote_active = 1
         __psycoop_local_emote_grace = 15
-        __psycoop_local_emote_ticks = (ticks or 66) * 12
+        __psycoop_local_emote_ticks = ticks or 66
 )lua"
 R"lua(        __psycoop_local_emote_override = (type(animPath) == "string") and animPath or ""
         if tgt and __psycoop_local_emote_override ~= "" and LoadAnim then
