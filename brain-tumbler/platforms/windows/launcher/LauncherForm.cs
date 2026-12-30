@@ -86,7 +86,7 @@ namespace BrainTumbler
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgDisableCameraShake, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
+        ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgNarrativeCombat, tgDisableCameraShake, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
@@ -643,10 +643,11 @@ namespace BrainTumbler
             var narrative = Theme.Button("Apply", false).Fit(100);
             narrative.Click += (o, e) =>
             {
+                tgNarrativeCombat.Checked = true;
                 cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 50);
                 cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 50);
             };
-            AddRow(page, y, "Narrative Combat", "Halves enemy health and damage taken", narrative);
+            AddRow(page, y, "Narrative Combat", "Halves enemy health, doubles player damage, and halves damage taken", narrative);
             verifyAccessibility = () =>
             {
                 Action<FluentCombo, FluentCombo> checkCombo = (source, target) =>
@@ -706,7 +707,8 @@ namespace BrainTumbler
                 try
                 {
                     narrative.PerformClick();
-                    if (GameplayData.EnemyHealthChoices[health.SelectedIndex] != 50 ||
+                    if (!tgNarrativeCombat.Checked ||
+                        GameplayData.EnemyHealthChoices[health.SelectedIndex] != 50 ||
                         GameplayData.DamageTakenChoices[damage.SelectedIndex] != 50)
                         throw new InvalidOperationException("Narrative Combat did not update shared settings");
                     cbDamageTaken.SelectedIndex = 0;
@@ -1029,6 +1031,7 @@ namespace BrainTumbler
                 new[] { "0.75x", "1x", "1.25x", "1.5x", "2x" }, out cbEnemySpeed);
             y = AddToggleRow(page, y, "One-Hit KO", "Any hit knocks Raz out", out tgOneHitKo);
             y = AddToggleRow(page, y, "Original Meat Circus", "Undoes most of what 2011 made easier: less health for Little Oly, faster knives, higher water and the original camera", out tgMeatCircus);
+            y = AddToggleRow(page, y, "Narrative Combat", "Halves enemy health and doubles player damage for story-focused combat", out tgNarrativeCombat);
 
             y += 8;
             y = AddHeading(page, "Speed and Size", y);
@@ -1247,6 +1250,7 @@ namespace BrainTumbler
             tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
             tgOneHitKo.Checked = st.Gameplay.OneHitKo;
             tgMeatCircus.Checked = st.Gameplay.OriginalMeatCircus;
+            tgNarrativeCombat.Checked = st.Gameplay.NarrativeCombat;
             cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, st.Gameplay.DamageTaken);
             cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, st.Gameplay.EnemyHealth);
             cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, st.Gameplay.EnemySpeed);
@@ -1316,6 +1320,7 @@ namespace BrainTumbler
                 EnemiesAttack = tgEnemiesAttack.Checked,
                 OneHitKo = tgOneHitKo.Checked,
                 OriginalMeatCircus = tgMeatCircus.Checked,
+                NarrativeCombat = tgNarrativeCombat.Checked,
                 DamageTaken = GameplayData.DamageTakenChoices[Math.Max(0, cbDamageTaken.SelectedIndex)],
                 EnemyHealth = GameplayData.EnemyHealthChoices[Math.Max(0, cbEnemyHealth.SelectedIndex)],
                 EnemySpeed = GameplayData.EnemySpeedChoices[Math.Max(0, cbEnemySpeed.SelectedIndex)],
@@ -1579,6 +1584,7 @@ namespace BrainTumbler
             tgEnemiesAttack.Checked = true;
             tgOneHitKo.Checked = false;
             tgMeatCircus.Checked = false;
+            tgNarrativeCombat.Checked = false;
             cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 100);
             cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 100);
             cbEnemySpeed.SelectedIndex = Array.IndexOf(GameplayData.EnemySpeedChoices, 100);

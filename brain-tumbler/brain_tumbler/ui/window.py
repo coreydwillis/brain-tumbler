@@ -930,6 +930,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._add_percent_row(difficulty_group, "enemy_health", "Enemy Health", "How many hits enemies and bosses take.")
         self._add_percent_row(difficulty_group, "enemy_speed", "Enemy Speed", "How fast enemies move and attack.")
         self.one_hit_ko_row = self._add_tweak_row(difficulty_group, "One-Hit KO", "Any hit knocks Raz out.")
+        self.narrative_combat_row = self._add_tweak_row(
+            difficulty_group,
+            "Narrative Combat",
+            "Halves enemy health and doubles player damage for story-focused combat.",
+        )
         self.meat_circus_row = self._add_tweak_row(
             difficulty_group,
             "Original Meat Circus",
@@ -1262,9 +1267,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
             row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))
             combat.add(row)
-        preset = Adw.ActionRow(title="Narrative Combat", subtitle="Halves enemy health and damage taken. Changes the shared Gameplay settings.")
+        preset = Adw.ActionRow(title="Narrative Combat", subtitle="Halves enemy health, doubles player damage, and halves damage taken. Changes the shared Gameplay settings.")
         apply = Gtk.Button(label="Apply", valign=Gtk.Align.CENTER, sensitive=self.has_graphics_mod)
         def apply_narrative(*_):
+            self.narrative_combat_row.set_active(True)
             for key in ("enemy_health", "damage_taken"):
                 self.percent_rows[key].set_selected([value for value, _ in PERCENT_CHOICES[key]].index(50))
         apply.connect("clicked", apply_narrative)
@@ -2155,6 +2161,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.enemies_attack_row.set_active(g.enemies_attack)
             self.one_hit_ko_row.set_active(g.one_hit_ko)
             self.meat_circus_row.set_active(g.original_meat_circus)
+            self.narrative_combat_row.set_active(g.narrative_combat)
             for name, row in self.percent_rows.items():
                 row.set_selected([value for value, _ in PERCENT_CHOICES[name]].index(getattr(g, name)))
             self.camera_shake_row.set_active(g.disable_camera_shake)
@@ -2369,6 +2376,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             enemies_attack=self.enemies_attack_row.get_active(),
             one_hit_ko=self.one_hit_ko_row.get_active(),
             original_meat_circus=self.meat_circus_row.get_active(),
+            narrative_combat=self.narrative_combat_row.get_active(),
             disable_camera_shake=self.camera_shake_row.get_active(),
             regenerate_health=self.regen_row.get_active(),
             unlimited_lives=self.lives_row.get_active(),

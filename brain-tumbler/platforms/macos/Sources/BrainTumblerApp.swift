@@ -104,6 +104,7 @@ struct GameplayData: Equatable {
     var enemy_speed: Int = 100
     var one_hit_ko: Bool = false
     var original_meat_circus: Bool = false
+    var narrative_combat: Bool = false
     var gravity: Int = 100
     var player_speed: Int = 100
     var player_size: Int = 100
@@ -126,6 +127,7 @@ struct GameplayData: Equatable {
             ("peaceful_enemies", !enemies_attack),
             ("one_hit_ko", one_hit_ko),
             ("original_meat_circus", original_meat_circus),
+            ("narrative_combat", narrative_combat),
             ("damage_\(damage_taken)", damage_taken != 100),
             ("enemy_health_\(enemy_health)", enemy_health != 100),
             ("enemy_speed_\(enemy_speed)", enemy_speed != 100),
@@ -1251,6 +1253,7 @@ enum MacLauncherCore {
                 if let v = g["enemies_attack"] as? Bool { gameplay.enemies_attack = v }
                 if let v = g["one_hit_ko"] as? Bool { gameplay.one_hit_ko = v }
                 if let v = g["original_meat_circus"] as? Bool { gameplay.original_meat_circus = v }
+                if let v = g["narrative_combat"] as? Bool { gameplay.narrative_combat = v }
                 gameplay.damage_taken = GameplayData.percent(g, "damage_taken")
                 gameplay.enemy_health = GameplayData.percent(g, "enemy_health")
                 gameplay.enemy_speed = GameplayData.percent(g, "enemy_speed")
@@ -1387,6 +1390,7 @@ enum MacLauncherCore {
                 "enemies_attack": gameplay.enemies_attack,
                 "one_hit_ko": gameplay.one_hit_ko,
                 "original_meat_circus": gameplay.original_meat_circus,
+                "narrative_combat": gameplay.narrative_combat,
                 "damage_taken": gameplay.damage_taken,
                 "enemy_health": gameplay.enemy_health,
                 "enemy_speed": gameplay.enemy_speed,
@@ -2893,10 +2897,11 @@ struct ContentView: View {
             Toggle("Regenerate Health", isOn: $gameplay.regenerate_health)
             Toggle("Unlimited Lives", isOn: $gameplay.unlimited_lives)
             Button("Apply Narrative Combat") {
+                gameplay.narrative_combat = true
                 gameplay.enemy_health = 50
                 gameplay.damage_taken = 50
             }
-            Text("Narrative Combat halves enemy health and damage taken.")
+            Text("Narrative Combat halves enemy health, doubles player damage, and halves damage taken.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Invincibility", isOn: Binding(
                 get: { gameplay.damage_taken == 0 },
@@ -3167,6 +3172,9 @@ struct ContentView: View {
             percentPicker("Enemy Health", "How many hits enemies and bosses take.", "enemy_health", $gameplay.enemy_health)
             percentPicker("Enemy Speed", "How fast enemies move and attack.", "enemy_speed", $gameplay.enemy_speed)
             toggle("One-Hit KO", "Any hit knocks Raz out.", isOn: $gameplay.one_hit_ko)
+            toggle("Narrative Combat",
+                   "Halves enemy health and doubles player damage for story-focused combat.",
+                   isOn: $gameplay.narrative_combat)
             toggle("Original Meat Circus",
                    "Undoes most of what the 2011 update made easier: Little Oly has less health, knives fly faster, water rises higher, and the camera stays with Raz.",
                    isOn: $gameplay.original_meat_circus)

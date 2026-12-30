@@ -131,6 +131,7 @@
     {"key": "player_speed_pct", "label": "Player Speed", "group": "Speed and Size", "help": "How fast players run.", "type": "number", "normal": 100, "min": 50, "max": 250, "whole": true, "choices": [[75, "Slow"], [100, "Normal"], [125, "Fast"], [150, "Turbo"], [200, "Hyper"]]},
     {"key": "player_scale_pct", "label": "Player Size", "group": "Speed and Size", "help": "How big players are.", "type": "number", "normal": 100, "min": 50, "max": 175, "whole": true, "choices": [[55, "Tiny"], [75, "Small"], [100, "Normal"], [135, "Big"], [165, "Giant"]]},
     {"key": "disable_camera_shake", "label": "Disable Camera Shake", "group": "Cheats and Fixes", "help": "Suppress camera shake during gameplay.", "type": "switch", "normal": false},
+    {"key": "narrative_combat", "label": "Narrative Combat", "group": "Cheats and Fixes", "help": "Halves enemy health and doubles player damage for story-focused combat.", "type": "switch", "normal": false},
     {"key": "regenerate_health", "label": "Regenerate Health", "group": "Cheats and Fixes", "help": "Everyone slowly heals, as at a high rank.", "type": "switch", "normal": false},
     {"key": "unlimited_lives", "label": "Unlimited Lives", "group": "Cheats and Fixes", "help": "Nobody is thrown out of a mind for running out of lives.", "type": "switch", "normal": false},
     {"key": "unlimited_ammo", "label": "Unlimited PSI Blast and Confusion", "group": "Cheats and Fixes", "help": "Everyone's ammo refills by itself.", "type": "switch", "normal": false},
