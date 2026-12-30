@@ -40,7 +40,7 @@ class EmoteAuditTests(unittest.TestCase):
         }.items():
             self.assertEqual(cues[key], expected)
 
-    def test_help_and_laugh_use_matching_lines(self):
+    def test_character_emotes_use_matching_lines(self):
         mods = ROOT / "src/mods"
         rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
                                      (mods / "emote_tables.h").read_text(encoding="utf-8")))
