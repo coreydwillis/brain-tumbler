@@ -643,10 +643,11 @@ namespace BrainTumbler
             var narrative = Theme.Button("Apply", false).Fit(100);
             narrative.Click += (o, e) =>
             {
+                tgNarrativeCombat.Checked = true;
                 cbEnemyHealth.SelectedIndex = Array.IndexOf(GameplayData.EnemyHealthChoices, 50);
                 cbDamageTaken.SelectedIndex = Array.IndexOf(GameplayData.DamageTakenChoices, 50);
             };
-            AddRow(page, y, "Narrative Combat", "Halves enemy health and damage taken", narrative);
+            AddRow(page, y, "Narrative Combat", "Halves enemy health, doubles player damage, and halves damage taken", narrative);
             verifyAccessibility = () =>
             {
                 Action<FluentCombo, FluentCombo> checkCombo = (source, target) =>
@@ -706,7 +707,8 @@ namespace BrainTumbler
                 try
                 {
                     narrative.PerformClick();
-                    if (GameplayData.EnemyHealthChoices[health.SelectedIndex] != 50 ||
+                    if (!tgNarrativeCombat.Checked ||
+                        GameplayData.EnemyHealthChoices[health.SelectedIndex] != 50 ||
                         GameplayData.DamageTakenChoices[damage.SelectedIndex] != 50)
                         throw new InvalidOperationException("Narrative Combat did not update shared settings");
                     cbDamageTaken.SelectedIndex = 0;

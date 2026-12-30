@@ -25,7 +25,7 @@ from brain_tumbler.core.graphics import (
 
 ROOT = Path(__file__).resolve().parents[1]
 ALL_TWEAKS = (
-    "shared_brain,peaceful_predators,protect_animals,peaceful_enemies,one_hit_ko,original_meat_circus,damage_150,enemy_health_500,enemy_speed_150,"
+    "shared_brain,peaceful_predators,protect_animals,peaceful_enemies,one_hit_ko,original_meat_circus,narrative_combat,damage_150,enemy_health_500,enemy_speed_150,"
     "gravity_150,player_speed_200,player_size_165,disable_camera_shake,regenerate_health,unlimited_lives,unlimited_ammo,"
     "unlock_powers,unlock_items,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire,fix_start_camera"
 )
@@ -41,6 +41,7 @@ def everything_on(damage: int = 150) -> tuple[GameplaySettings, ModernizationFix
         enemy_speed=150,
         one_hit_ko=True,
         original_meat_circus=True,
+        narrative_combat=True,
         gravity=150,
         player_speed=200,
         player_size=165,

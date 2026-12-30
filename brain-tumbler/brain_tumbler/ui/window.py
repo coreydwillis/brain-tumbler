@@ -1267,9 +1267,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
             row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))
             combat.add(row)
-        preset = Adw.ActionRow(title="Narrative Combat", subtitle="Halves enemy health and damage taken. Changes the shared Gameplay settings.")
+        preset = Adw.ActionRow(title="Narrative Combat", subtitle="Halves enemy health, doubles player damage, and halves damage taken. Changes the shared Gameplay settings.")
         apply = Gtk.Button(label="Apply", valign=Gtk.Align.CENTER, sensitive=self.has_graphics_mod)
         def apply_narrative(*_):
+            self.narrative_combat_row.set_active(True)
             for key in ("enemy_health", "damage_taken"):
                 self.percent_rows[key].set_selected([value for value, _ in PERCENT_CHOICES[key]].index(50))
         apply.connect("clicked", apply_narrative)

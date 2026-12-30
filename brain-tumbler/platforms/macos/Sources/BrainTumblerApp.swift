@@ -2897,10 +2897,11 @@ struct ContentView: View {
             Toggle("Regenerate Health", isOn: $gameplay.regenerate_health)
             Toggle("Unlimited Lives", isOn: $gameplay.unlimited_lives)
             Button("Apply Narrative Combat") {
+                gameplay.narrative_combat = true
                 gameplay.enemy_health = 50
                 gameplay.damage_taken = 50
             }
-            Text("Narrative Combat halves enemy health and damage taken.")
+            Text("Narrative Combat halves enemy health, doubles player damage, and halves damage taken.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Invincibility", isOn: Binding(
                 get: { gameplay.damage_taken == 0 },
