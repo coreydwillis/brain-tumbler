@@ -206,7 +206,7 @@ class RecompTests(unittest.TestCase):
                 self.assertEqual(env[name], value)
             self.assertEqual((env["PSY_CAM_NO_AUTO_LEVEL"], env["PSY_CTRL_SWAP_ABXY"]), ("1", "1"))
             self.assertEqual((env["PSY_RECOMP_FULLSCREEN"], env["PSY_RECOMP_VSYNC"]), ("1", "0"))
-            self.assertEqual(env["PSY_TWEAKS"], "unlimited_lives,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire,fix_start_camera")
+            self.assertEqual(env["PSY_TWEAKS"], "shared_brain,unlimited_lives,fix_raz_lines,fix_boyd_items,fix_fred_props,fix_cleaver_fire,fix_start_camera")
             self.assertEqual(museum["PSY_TWEAKS"], "cut_level_museum," + env["PSY_TWEAKS"])
             saves = recomp.recomp_save_dir(data)
             self.assertIn("ScreenWidth=2560", (saves / "DisplaySettings.ini").read_text(encoding="utf-8"))
