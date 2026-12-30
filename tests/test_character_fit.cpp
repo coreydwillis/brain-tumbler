@@ -48,7 +48,7 @@ void test_scale_and_lift() {
     const auto begin = lua.find("function __psycoop_scale_entity");
     const auto end = lua.find("function __psycoop_set_player_scale");
     const auto size = lua.find("function PsyCoopTweakSize");
-    const auto size_end = lua.find("function PsyCoopTweakPlayer");
+    const auto size_end = lua.find("function PsyCoopTweakPlayer(");
     PSY_CHECK(size != std::string::npos && size_end != std::string::npos && size < size_end);
     PSY_CHECK(begin != std::string::npos && end != std::string::npos && begin < end);
     run(R"(
