@@ -1126,7 +1126,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v23";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v24";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -2144,6 +2144,12 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/knifethrower/breathe_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/knifethrower/psycoop_follow.jan"},
             {"anims/razdad/evildad_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/razdad/psycoop_follow.jan"},
             {"anims/boyd/boydmilkcrate/asmi_boyd_breathe_loop.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/boyd/boydmilkcrate/psycoop_follow.jan"},
+            // Shared rigs for the lucha characters and dancers each need one retarget.
+            {"anims/gman/arrestsequence_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/gman/psycoop_follow.jan"},
+            {"anims/censor2l/idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/censor2l/psycoop_follow.jan"},
+            {"anims/flamencodancer/fldancer_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/flamencodancer/psycoop_follow.jan"},
+            {"anims/luchalibre/cobraidle1.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/luchalibre/psycoop_follow.jan"},
+            {"anims/milladancers/dancer_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/milladancers/psycoop_follow.jan"},
             // The Lungfish lady has one more joint than her neighbors, so their animations don't fit her as they are
             {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_jump.jan", "anims/lungfish_citizens/psycoop_woman_jump.jan"},
             {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_pointr.jan", "anims/lungfish_citizens/psycoop_woman_point.jan"},
@@ -2282,7 +2288,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v23\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v24\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
