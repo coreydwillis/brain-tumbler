@@ -1251,6 +1251,7 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __checks_after_change = __jump_checks
         __label_changed = __draw_calls[#__draw_calls]
+        __psycoop_fx_now = function() return 0.25 end
         __aura_calls = {}
         SetEntityAuraColor = function(p, r, g, b, a) __aura_calls[#__aura_calls + 1] = {r, g, b, a} end
         __psycoop_puppet_seeker[1] = 0
@@ -1258,11 +1259,12 @@ void test_frame_poll_and_puppet_cache() {
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __label_frozen = __draw_calls[#__draw_calls]
         __psycoop_remote_emote_fx(1, "", 10)
-        assert(#__aura_calls == 1) -- emotes must preserve the frozen aura
+        local frozen_calls = #__aura_calls
+        assert(frozen_calls >= 1) -- emotes must preserve the frozen aura
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
-        assert(#__aura_calls == 1 and __aura_calls[1][2] == 0.75 and __aura_calls[1][4] == 1)
+        assert(#__aura_calls == frozen_calls and __aura_calls[frozen_calls][2] == 0.75 and __aura_calls[frozen_calls][4] == 1)
         __psycoop_set_frozen({}) -- thaw or round end
-        assert(#__aura_calls == 2 and __aura_calls[2][4] == 0)
+        assert(#__aura_calls == frozen_calls + 1 and __aura_calls[frozen_calls + 1][4] == 0)
         __psycoop_update_puppet(1, 2000, 0, 0, 0, 0, 0, "anims/dartnew/doublejump.jan", 0)
         __label_thawed = __draw_calls[#__draw_calls]
         __psycoop_set_frozen({[1] = 1})

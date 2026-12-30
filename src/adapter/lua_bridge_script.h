@@ -4448,6 +4448,7 @@ R"lua(    function __psycoop_set_frozen(frozen)
                     SetEntityAuraColor(puppet, 0.0, 0.0, 0.0, 0.0)
                 end
                 __psycoop_frozen_aura[id] = nil
+                if __psycoop_mode_aura then __psycoop_mode_aura[id] = nil end
             end
             id, value = next(old, id)
         end
