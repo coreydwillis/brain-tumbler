@@ -68,6 +68,9 @@ std::string list_rooms(UdpTransport& tx, const Endpoint& to, RelayServer& srv) {
 class ExpansionAdapter final : public EngineAdapter {
 public:
     std::string level = "CAMA";
+    mutable std::string mode_next_level;
+    bool mode_reload_requested = false;
+    std::string get_next_level_code() const override { return std::exchange(mode_next_level, {}); }
     PlayerState state{};
     Vec3 last_teleport{};
     bool teleported = false;
@@ -84,12 +87,16 @@ public:
     void update_remote_puppet(std::uint8_t, const PlayerState&) override {}
     void despawn_remote_puppet(std::uint8_t) override {}
     void apply_saved_progression(const SavedProgression&) override {}
-    void warp_to_level(const std::string& l) override { level = l; }
+    void warp_to_level(const std::string& l) override {
+        if (std::exchange(mode_reload_requested, false)) mode_next_level = l;
+        level = l;
+    }
     void teleport_local_player(const Vec3& p) override { last_teleport = p; teleported = true; }
     void teleport_beside(const Vec3& p, float yaw, bool taken) override { last_teleport = p; teleported = taken; last_yaw = yaw; }
     bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& m) override { hud.push_back(m); }
     bool execute_game_lua(const std::string& code) override {
+        if (code == "__psycoop_fresh_story = 1") mode_reload_requested = true;
         executed_lua.push_back(code);
         return true;
     }

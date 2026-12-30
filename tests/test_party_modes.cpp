@@ -28,6 +28,9 @@ namespace {
 
 struct Game final : EngineAdapter {
     std::string level = "CAMA";
+    mutable std::string mode_next_level;
+    bool mode_reload_requested = false;
+    std::string get_next_level_code() const override { return std::exchange(mode_next_level, {}); }
     std::string spots;
     std::string highest;
     std::string boss;
@@ -62,11 +65,16 @@ struct Game final : EngineAdapter {
         state.position = p;
         if (ground) state.position.y = ground(p);
     }
-    void warp_to_level(const std::string& l) override { level = l; scenes_at_warp = scenes; }
+    void warp_to_level(const std::string& l) override {
+        if (std::exchange(mode_reload_requested, false)) mode_next_level = l;
+        level = l;
+        scenes_at_warp = scenes;
+    }
     void set_cutscenes_enabled(bool on) override { scenes = on; }
     std::string read_koth_map_spots() const override { return spots; }
     std::string read_highest_collectible() const override { return highest; }
     bool execute_game_lua(const std::string& code) override {
+        if (code == "__psycoop_fresh_story = 1") mode_reload_requested = true;
         if (code.find("__psycoop_locked_map = ") == 0) locked = code;
         if (code.find("__psycoop_set_frozen(") != std::string::npos) frozen_calls.push_back(code);
         if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);

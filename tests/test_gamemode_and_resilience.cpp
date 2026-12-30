@@ -26,6 +26,9 @@ using namespace psycoop;
 class MockAdapter final : public EngineAdapter {
 public:
     std::string level_code = "CASA";
+    mutable std::string mode_next_level;
+    bool mode_reload_requested = false;
+    std::string get_next_level_code() const override { return std::exchange(mode_next_level, {}); }
     PlayerState local_state{};
     SavedProgression saved_prog{};
     CharacterId local_char = CharacterId::Raz;
@@ -52,7 +55,10 @@ public:
     void update_remote_puppet(std::uint8_t id, const PlayerState& s) override { puppet_chars[id] = s.character; }
     void despawn_remote_puppet(std::uint8_t id) override { puppet_chars.erase(id); puppet_names.erase(id); }
     void apply_saved_progression(const SavedProgression&) override {}
-    void warp_to_level(const std::string& level) override { level_code = level; }
+    void warp_to_level(const std::string& level) override {
+        if (std::exchange(mode_reload_requested, false)) mode_next_level = level;
+        level_code = level;
+    }
     bool set_local_character(CharacterId c) override { local_char = c; return true; }
     void show_hud_message(const std::string& msg) override { hud_messages.push_back(msg); }
     void set_cutscenes_enabled(bool enabled) override { cutscenes_enabled = enabled; }
@@ -73,6 +79,7 @@ public:
         applied_world_events.push_back(ev);
     }
     bool execute_game_lua(const std::string& code) override {
+        if (code == "__psycoop_fresh_story = 1") mode_reload_requested = true;
         executed_lua.push_back(code);
         return true;
     }
