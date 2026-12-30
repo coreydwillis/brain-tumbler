@@ -26,6 +26,38 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
         self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
 
+    def test_follow_retargets_match_character_skeletons(self):
+        import re
+
+        mods = ROOT / "src/mods"
+        rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                     (mods / "emote_tables.h").read_text(encoding="utf-8")))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        cache = (mods / "character_asset_cache.h").read_text(encoding="utf-8")
+        jobs = re.findall(r'\{"([^"]+)",\s*"anims/campkids/breathe.jan",\s*'
+                          r'"anims/campkids/elka_comehere.jan",\s*"([^"]+)"\}', cache)
+        outputs = {output for _, output in jobs}
+        for name in ("lili", "benny", "sasha", "ford", "boyd", "edgar", "crispin", "kidcoach", "becky"):
+            animation = animations[name]
+            self.assertTrue(animation.endswith("/psycoop_follow.jan"), name)
+            self.assertIn(animation, outputs, name)
+        selected = {animation for animation in animations.values() if animation.endswith("/psycoop_follow.jan")}
+        self.assertEqual(len(outputs), 29)
+        self.assertEqual(outputs, selected)
+
+    def test_follow_uses_distinct_character_skeletons(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        for name, folder in {
+            "milla": "milla", "bobby": "bobby", "gloria": "gloria",
+            "fred": "fred_bonaparte", "fredtshirt": "fred_bonaparte",
+            "napoleon": "napoleon", "jasper": "jasper", "phantom": "phantom",
+            "knifethrower": "knifethrower", "augustus": "razdad", "milkman": "boyd/boydmilkcrate",
+        }.items():
+            self.assertEqual(animations[name], f"anims/{folder}/psycoop_follow.jan", name)
+
     def test_character_greeting_and_dance_cues(self):
         mods = ROOT / "src/mods"
         rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),

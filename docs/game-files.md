@@ -189,7 +189,9 @@ When a character has no fitting animation, `src/mods/character_asset_cache.h` ca
 - `kRetargets` converts another character's animation to this skeleton.
 - `kMerges` completes an animation that covers only part of the body, such as a nod, with the character's idle animation.
 
-Raise the number in the `.brain_tumbler_cache_v21` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
+Follow emotes retarget the campers' come-here gesture to each supported character's skeleton. The generated files stay in the local game installation.
+
+Raise the number in the `.brain_tumbler_cache_v23` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
 
 ## Sounds and Voice Lines
 
