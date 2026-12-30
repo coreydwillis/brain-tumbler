@@ -167,7 +167,8 @@ void run(const std::string& script) {
     for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
-                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix"})
+                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
+                             "tick_mode_aura"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -498,7 +499,9 @@ void test_puppet_role_transitions() {
     run(R"(
         local puppet = {}
         __psycoop_puppets, __psycoop_puppet_seeker = {[1] = puppet}, {}
+        __psycoop_mode_aura, __psycoop_fx_aura_ticks = {[1] = {}}, {p1 = 10}
         __psycoop_set_puppet_seeker(1, 2)
+        assert(not __psycoop_mode_aura[1] and not __psycoop_fx_aura_ticks.p1)
         assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[BOMB] ")
         __psycoop_set_puppet_seeker(1, 1)
         assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[!] ")
@@ -506,6 +509,40 @@ void test_puppet_role_transitions() {
         assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[SEEKER] ")
         __psycoop_set_puppet_seeker(1, 0)
         assert(not puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "")
+    )");
+}
+
+void test_mode_aura_pulse() {
+    run(R"(
+        local now, calls, alpha = 0, 0, 0
+        function GetGameTimeSecs() return now end
+        function SetEntityAuraColor(e, r, g, b, a)
+            calls, alpha = calls + 1, a
+            e.r, e.g, e.b = r, g, b
+        end
+        local puppet = {}
+        __psycoop_puppet_seeker, __psycoop_frozen = {[1] = 2}, {}
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 1 and alpha == 0.55 and puppet.r == 1)
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 1) -- repeated updates at the same time are cheap
+        now = 0.25
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 2 and alpha == 1)
+        now = 0.5
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 3 and alpha == 0.55)
+        __psycoop_puppet_seeker[1], __psycoop_frozen[1] = 0, 1
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 4 and puppet.b == 1 and puppet.r == 0.20)
+        __psycoop_frozen[1] = nil
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 4 and not __psycoop_mode_aura[1])
+        __psycoop_puppet_seeker[1] = 2
+        __psycoop_tick_mode_aura(1, puppet)
+        dead[puppet] = 1
+        __psycoop_tick_mode_aura(1, puppet)
+        assert(calls == 5 and not __psycoop_mode_aura[1])
     )");
 }
 
@@ -522,5 +559,6 @@ int main() {
     test_places_and_other_looks();
     test_objective_beacon_colors();
     test_puppet_role_transitions();
+    test_mode_aura_pulse();
     std::cout << "test_remote_effects: ok\n";
 }
