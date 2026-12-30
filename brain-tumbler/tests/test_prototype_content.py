@@ -133,6 +133,16 @@ class PrototypeTests(unittest.TestCase):
         self.run_tool("remove", self.game)
         self.assertEqual(changed.read_bytes(), b"another mod")
 
+    def test_interrupted_install_or_removal_can_be_cleaned_up(self) -> None:
+        self.run_tool("prototype-add", self.image, self.game, "X05_CALI")
+        (self.packs / "X05_CALI.apf").unlink()
+        self.run_tool("prototype-remove", self.game, "X05_CALI")
+        self.assertFalse((self.packs / "X05_CALI.ppf").exists())
+        self.run_tool("prototype-add", self.image, self.game, "X05_CALI")
+        (self.packs / "X05_CALI.ppf").unlink()
+        self.run_tool("remove", self.game)
+        self.assertFalse((self.packs / "X05_CALI.apf").exists())
+
     def test_invalid_images_and_ambiguous_folders(self) -> None:
         folder = self.root / "disc"
         folder.mkdir()

@@ -161,6 +161,33 @@ bool owned(const fs::path &folder, const std::string &alias) {
     return read_file(m) == manifest(alias, read_file(p), read_file(a));
 }
 
+// A manifest is published first. A crash can leave either pack absent.
+// Accept only matching files and keep the manifest when anything was changed.
+bool removable(const fs::path &folder, const std::string &alias) {
+    if (!valid_alias(alias)) return false;
+    fs::path m = folder / manifest_name(alias);
+    if (!fs::is_regular_file(fs::symlink_status(m))) return false;
+    std::istringstream lines(read_file(m));
+    std::string line;
+    if (!std::getline(lines, line) || line != "Brain Tumbler Xbox prototype v1") return false;
+    for (const char *extension : {".ppf", ".apf"}) {
+        const std::string name = alias + extension, start = name + "\t";
+        if (!std::getline(lines, line) || line.find(start) != 0) return false;
+        const size_t split = line.find('\t', start.size());
+        if (split == std::string::npos || split == start.size() || split + 1 == line.size()) return false;
+        if (line.compare(split + 1, 2, "0x") != 0 || line.size() <= split + 3 || line.size() > split + 19 ||
+            !std::all_of(line.begin() + start.size(), line.begin() + split, [](char c) { return c >= '0' && c <= '9'; }) ||
+            !std::all_of(line.begin() + split + 3, line.end(), [](char c) {
+                return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            })) return false;
+        fs::path p = folder / name;
+        auto status = fs::symlink_status(p);
+        if (status.type() != fs::file_type::not_found &&
+            (!fs::is_regular_file(status) || record(name, read_file(p)) != line)) return false;
+    }
+    return !std::getline(lines, line);
+}
+
 void scan(const fs::path &image) {
     Disc disc(image);
     for (const auto &item : disc.levels()) {
@@ -254,7 +281,7 @@ void remove(const fs::path &game, const std::string &alias) {
     fs::path folder = pack_folder(game);
     Stage stage(folder);
     std::string name = upper(alias);
-    if (!owned(folder, name)) throw Error("the prototype files changed or are missing. They were left alone");
+    if (!removable(folder, name)) throw Error("the prototype files or record changed. They were left alone");
     fs::remove(folder / (name + ".ppf"));
     fs::remove(folder / (name + ".apf"));
     fs::remove(folder / manifest_name(name));
@@ -269,7 +296,7 @@ void remove_all(const fs::path &game) {
         const std::string start = "brain-tumbler-";
         if (name.find(start) != 0 || !ends_with(name, ".txt")) continue;
         std::string alias = name.substr(start.size(), name.size() - start.size() - 4);
-        if (owned(folder, alias)) aliases.push_back(alias);
+        if (removable(folder, alias)) aliases.push_back(alias);
     }
     for (const std::string &alias : aliases) {
         fs::remove(folder / (alias + ".ppf"));
