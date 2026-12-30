@@ -101,6 +101,37 @@ class MuseumClipTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "audio"):
                 clip.prepare_url("https://youtu.be/abcdefghijk", "0", "1", root / "other", authorized=True, audio=True)
 
+    def test_channel_metadata_and_record_preflight(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "input.mp4"
+            source.touch()
+            with patch.object(clip, "run_checked") as run:
+                for options in ({"channel_id": "../bad"},
+                                {"frame_format": "dds", "texture_record": "textures/test.dds", "fps": 120},
+                                {"frame_format": "dds", "texture_record": "textures/test.dds",
+                                 "width": 4096, "height": 4096}):
+                    with self.subTest(options=options), self.assertRaises(ValueError):
+                        clip.prepare(source, "https://youtu.be/abcdefghijk", "0", "3", root / "out", **options)
+                run.assert_not_called()
+
+            with patch.object(clip, "download_section") as download:
+                with self.assertRaisesRegex(ValueError, "frames"):
+                    clip.prepare_url("https://youtu.be/abcdefghijk", "0", "3", root / "out",
+                                     authorized=True, frame_format="dds", texture_record="textures/test.dds", fps=120)
+                download.assert_not_called()
+
+            def run(command):
+                if command[0] == "ffprobe":
+                    return json.dumps({"format": {"duration": "10"}, "streams": [{"codec_type": "video"}]})
+                Path(command[-1].replace("%06d", "000000")).touch()
+                return ""
+
+            with patch.object(clip, "run_checked", side_effect=run):
+                out = clip.prepare(source, "https://youtu.be/abcdefghijk", "0", "1", root / "out",
+                                   channel_id="lodge-news")
+            self.assertEqual(json.loads((out / "clip.json").read_text(encoding="utf8"))["channel_id"], "lodge-news")
+
     def test_download_requires_explicit_permission(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(clip, "run_checked") as run:
             root = Path(directory)
