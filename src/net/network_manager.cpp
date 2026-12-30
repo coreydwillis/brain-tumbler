@@ -1974,6 +1974,20 @@ void CoopNetworkManager::stop() {
     transport_.close();
     lan_discovery_.close();
     entity_store_.clear();
+    mode_level_transition_.reset();
+    mode_story_snapshot_.clear();
+    mode_entity_snapshot_.clear();
+    mode_world_snapshot_.clear();
+    mode_order_snapshot_.clear();
+    mode_unsent_snapshot_.clear();
+    mode_story_saved_ = false;
+    mode_coop_progress_ = {};
+    mode_coop_all_powers_ = false;
+    mode_coop_all_items_ = false;
+    mode_reload_level_.clear();
+    mode_reload_sec_ = 0.0f;
+    mode_reload_saw_loading_ = false;
+    mode_reload_returning_ = false;
     world_events_.clear();
     world_event_order_.clear();
     unsent_world_events_.clear();
@@ -2246,6 +2260,15 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             else adapter.show_hud_status("[multiplayer] Connecting to " + host_address_.ip + ":" + std::to_string(host_address_.port) + "...");
         }
     }
+    // Keep the last stable campaign progression before party-mode unlocks arrive.
+    const auto current_mode = session_.global_sync_table().get("gamemode");
+    const bool in_coop = current_mode && std::holds_alternative<std::string>(*current_mode) &&
+                         (std::get<std::string>(*current_mode).empty() || std::get<std::string>(*current_mode) == "coop");
+    if (in_coop && !mode_story_saved_ && !mode_level_transition_.needs_change(true)) {
+        mode_coop_progress_ = saved_;
+        mode_coop_all_powers_ = unlock_all_powers_;
+        mode_coop_all_items_ = unlock_all_items_;
+    }
     // Keep Client's server rules (cutscenes & unlock_all_powers) synchronized with Host's GlobalSyncTable
     if (role_ == NetworkRole::Client && connected_) {
         if (auto kc = session_.global_sync_table().get("keep_cutscenes");
@@ -2300,6 +2323,87 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
     const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
+    // A same-map load does not change the level code. Wait for loading to finish
+    // before running the normal level-entry cleanup and synchronization.
+    const auto reload_mode_map = [&](const std::string& level, bool returning) {
+        adapter.stage_story(returning ? mode_story_snapshot_ : std::vector<WorldEvent>{});
+        adapter.execute_game_lua("__psycoop_fresh_story = 1");
+        mode_reload_level_ = level;
+        mode_reload_sec_ = 0.0f;
+        mode_reload_saw_loading_ = false;
+        mode_reload_returning_ = returning;
+        local_state_valid_for_level_ = false;
+        warp_and_track_level(adapter, level);
+    };
+    if (!mode_reload_level_.empty()) {
+        mode_reload_sec_ += dt;
+        if (!lua_ready || current_level.empty() || !loading_level_.empty()) mode_reload_saw_loading_ = true;
+        if (lua_ready && !current_level.empty() && loading_level_.empty() && mode_reload_saw_loading_) {
+            if (is_same_level(mode_reload_level_, current_level)) last_local_level_.clear();
+            mode_reload_level_.clear();
+            if (mode_reload_returning_) {
+                mode_story_saved_ = false;
+                mode_story_snapshot_.clear();
+                mode_entity_snapshot_.clear();
+                mode_world_snapshot_.clear();
+                mode_order_snapshot_.clear();
+                mode_unsent_snapshot_.clear();
+            }
+            mode_reload_returning_ = false;
+        } else if (lua_ready && !current_level.empty() && mode_reload_sec_ >= 3.0f &&
+                   !adapter.is_game_menu_open() && !adapter.is_in_cutscene()) {
+            reload_mode_map(mode_reload_level_, mode_reload_returning_);
+        }
+    }
+    // A Co-op level can contain story gates. Reload it with a new game state when
+    // leaving the story, and restore the recorded story values when returning.
+    // A joining client needs the host's complete story before preserving it for a mode change.
+    const bool mode_story_ready = role_ != NetworkRole::Client || (!catching_up_ && story_received());
+    if (connected_ && lua_ready && !dedicated_server() && mode_story_ready) {
+        const auto mode = session_.global_sync_table().get("gamemode");
+        if (mode && std::holds_alternative<std::string>(*mode)) {
+            const std::string& name = std::get<std::string>(*mode);
+            const bool coop = name.empty() || name == "coop";
+            const bool playable = !current_level.empty() && !is_intro_or_menu_level(current_level) &&
+                                  loading_level_.empty() && mode_reload_level_.empty() &&
+                                  (!mode_level_transition_.needs_change(coop) ||
+                                  (!adapter.is_game_menu_open() && !adapter.is_in_cutscene()));
+            const auto change = mode_level_transition_.observe(coop, playable);
+            if (change == ModeLevelTransition::Change::LeaveStory) {
+                mode_story_snapshot_.clear();
+                mode_story_saved_ = true;
+                mode_entity_snapshot_ = entity_store_;
+                mode_world_snapshot_ = world_events_;
+                mode_order_snapshot_ = world_event_order_;
+                mode_unsent_snapshot_ = unsent_world_events_;
+                for (const auto& key : world_event_order_) {
+                    const auto it = world_events_.find(key);
+                    if (it != world_events_.end() && it->second.kind == WorldEventKind::SavedVar)
+                        mode_story_snapshot_.push_back(it->second);
+                }
+                entity_store_.clear();
+                world_events_.clear();
+                world_event_order_.clear();
+                unsent_world_events_.clear();
+                sent_world_events_.clear();
+                reload_mode_map(current_level, false);
+            } else if (change == ModeLevelTransition::Change::ReturnToStory && mode_story_saved_) {
+                entity_store_ = mode_entity_snapshot_;
+                world_events_ = mode_world_snapshot_;
+                world_event_order_ = mode_order_snapshot_;
+                unsent_world_events_ = mode_unsent_snapshot_;
+                sent_world_events_.clear();
+                saved_ = mode_coop_progress_;
+                unlock_all_powers_ = mode_coop_all_powers_;
+                unlock_all_items_ = mode_coop_all_items_;
+                if (role_ == NetworkRole::Host) {
+                    session_.global_sync_table().set("unlock_all_powers", unlock_all_powers_);
+                    session_.global_sync_table().set("unlock_all_items", unlock_all_items_);
+                }
+                reload_mode_map(current_level, true);
+            }
+        }
+    }
     if (lua_ready) tick_story_wait(adapter, current_level, dt);
 
     // 1c. Skip main menu and drop straight into the shared world.
@@ -2626,7 +2730,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 adapter.execute_game_lua("__psycoop_snapshot_level_saved('" + current_level.substr(0, 2) + "')");
             }
             for (const auto& ent : entity_store_.list_for_level(current_level)) {
-                if ((ent.flags & kEntityCollected) && !ent.entity_name.empty()) {
+                if (mode_reload_level_.empty() && (ent.flags & kEntityCollected) && !ent.entity_name.empty()) {
                     adapter.mark_remote_entity_collected(ent.entity_name);
                 }
             }
@@ -2634,6 +2738,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 auto it = world_events_.find(dkey);
                 if (it == world_events_.end()) continue;
                 const WorldEvent& ev = it->second;
+                // Story goals and entity messages can also hold doors open in a fresh map.
+                if (!mode_reload_level_.empty() && !is_passing_event(ev.kind)) continue;
                 const bool level_scoped = (ev.kind == WorldEventKind::EntityMessage ||
                                            ev.kind == WorldEventKind::EntityDestroy);
                 if (!level_scoped || ev.scope == current_level) {
@@ -2672,6 +2778,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (own_events_count && !before_story) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
+            if (!mode_reload_level_.empty() && !is_passing_event(ev.kind)) continue;
             const bool passing = is_passing_event(ev.kind);
             // Going down, being rescued and thrown powers aren't part of the story, so they count in any area
             const bool any_area = ev.kind == WorldEventKind::ReviveAction || ev.kind == WorldEventKind::PowerLanded;
@@ -3259,6 +3366,7 @@ bool CoopNetworkManager::publish_entity_state(const EntityState& state) {
 }
 
 bool CoopNetworkManager::publish_collected_entity(const std::string& level_code, const std::string& entity_name) {
+    if (!mode_reload_level_.empty()) return false;
     if (!connected_ || level_code.empty() || entity_name.empty()) return false;
 
     const std::uint32_t eid = hash_entity_name(entity_name);
@@ -5371,6 +5479,7 @@ static PacketWriter world_event_packet(const WorldEvent& ev, std::uint8_t sender
 }
 
 bool CoopNetworkManager::publish_world_event(const WorldEvent& raw_ev) {
+    if (!mode_reload_level_.empty() && !is_passing_event(raw_ev.kind)) return false;
     WorldEvent ev = raw_ev;
     if (!sanitize_world_event(ev)) {
         return false;
@@ -5614,6 +5723,16 @@ void CoopNetworkManager::rejoin_host(EngineAdapter& adapter, double unsure_since
         p.is_area_host = false;
     }
     requeue_lost_world_events(unsure_since);
+    // A rejoin receives the current host's story, invalidating any earlier mode snapshot.
+    mode_level_transition_.reset();
+    mode_story_saved_ = false;
+    mode_story_snapshot_.clear();
+    mode_entity_snapshot_.clear();
+    mode_world_snapshot_.clear();
+    mode_order_snapshot_.clear();
+    mode_unsent_snapshot_.clear();
+    mode_reload_level_.clear();
+    mode_reload_returning_ = false;
     connected_ = false;
     host_reconnecting_ = true;
     host_reconnect_elapsed_sec_ = 0.0f;
@@ -6960,6 +7079,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::SavedDelta: {
+            if (!mode_reload_level_.empty() && mode_reload_returning_) return;
             SavedProgression incoming = r.read_saved();
             if (!r.ok()) return;
             if (!within_flood_limit(hdr.sender_global_index, kFloodSaved)) return;
@@ -7001,6 +7121,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             break;
 
         case PacketType::EntitySnapshot: {
+            if (!mode_reload_level_.empty()) return;
             const EntityState entity = r.read_entity_state();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!is_safe_level_name(entity.level_code) || !is_sane_world_vec3(entity.position) ||
@@ -7046,6 +7167,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
         }
 
         case PacketType::CollectedList: {
+            if (!mode_reload_level_.empty()) return;
             if (role_ != NetworkRole::Client || hdr.sender_global_index != 0) return;
             const std::string level = r.read_string();
             const std::uint8_t count = r.read_u8();
@@ -7072,6 +7194,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             ev.is_number = r.read_bool();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!sanitize_world_event(ev)) return;
+            if (!mode_reload_level_.empty() && !is_passing_event(ev.kind)) return;
             if (role_ == NetworkRole::Host && hdr.sender_global_index != local_global_index_ &&
                 !host_accepts_world_event(hdr.sender_global_index, ev)) {
                 return;

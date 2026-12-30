@@ -98,7 +98,7 @@ public:
     }
 
     // The game's own pause menu or journal
-    bool is_game_menu_open() const {
+    bool is_game_menu_open() const override {
         if (!menu_) return false;
         const std::uint32_t app = read(static_cast<std::uint32_t>(menu_->game_app_slot));
         const std::uint32_t menu = app ? read(app + menu_->menu_offset) : 0;
