@@ -158,6 +158,9 @@ void test_mode_map_reload() {
         player->game.log.clear();
     }
     host.game.events.push_back({WorldEventKind::SavedVar, "CA", "bParty", "1", true});
+    REQUIRE(host.net.publish_collected_entity("CAMA", "PartyCollectible"));
+    REQUIRE(host.net.publish_world_event({WorldEventKind::GoalActivate, "CAMA", "PartyGoal", "", false}));
+    run({&host, &guest}, 60);
     host.net.set_gamemode("tag");
     run({&host, &guest}, 100);
     REQUIRE(host.game.log.empty() && guest.game.log.empty());
@@ -165,7 +168,10 @@ void test_mode_map_reload() {
     run({&host, &guest}, 100);
     for (auto* player : {&host, &guest}) {
         REQUIRE((player->game.log == Log{"save bSeen", "fresh", "load CAMA"}));
+        REQUIRE(!player->net.entity_store().find("CAMA", hash_entity_name("PartyCollectible")));
+        REQUIRE(!player->net.publish_world_event({WorldEventKind::SavedVar, "CA", "bSeen", "1", true}));
     }
+    REQUIRE(host.net.publish_world_event({WorldEventKind::GoalActivate, "CAMA", "PartyGoal", "", false}));
 }
 
 void test_mode_map_reload_retry() {

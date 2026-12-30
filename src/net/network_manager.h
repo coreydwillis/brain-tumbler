@@ -767,6 +767,10 @@ private:
     std::string last_local_level_;
     ModeLevelTransition mode_level_transition_;
     std::vector<WorldEvent> mode_story_snapshot_;
+    EntitySyncStore mode_entity_snapshot_;
+    std::unordered_map<std::string, WorldEvent> mode_world_snapshot_;
+    std::vector<std::string> mode_order_snapshot_;
+    std::deque<WorldEvent> mode_unsent_snapshot_;
     bool mode_story_saved_ = false;
     std::string mode_reload_level_;
     float mode_reload_sec_ = 0.0f;
