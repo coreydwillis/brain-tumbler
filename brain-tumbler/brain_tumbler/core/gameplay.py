@@ -29,6 +29,7 @@ class GameplaySettings:
     enemy_speed: int = 100
     one_hit_ko: bool = False
     original_meat_circus: bool = False
+    narrative_combat: bool = False
     gravity: int = 100
     player_speed: int = 100
     player_size: int = 100
@@ -59,6 +60,7 @@ class GameplaySettings:
             enemies_attack=bool(raw.get("enemies_attack", d.enemies_attack)),
             one_hit_ko=bool(raw.get("one_hit_ko", d.one_hit_ko)),
             original_meat_circus=bool(raw.get("original_meat_circus", d.original_meat_circus)),
+            narrative_combat=bool(raw.get("narrative_combat", d.narrative_combat)),
             disable_camera_shake=bool(raw.get("disable_camera_shake", d.disable_camera_shake)),
             regenerate_health=bool(raw.get("regenerate_health", d.regenerate_health)),
             unlimited_lives=bool(raw.get("unlimited_lives", d.unlimited_lives)),
@@ -86,6 +88,7 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
         ("peaceful_enemies", not gameplay.enemies_attack),
         ("one_hit_ko", gameplay.one_hit_ko),
         ("original_meat_circus", gameplay.original_meat_circus),
+        ("narrative_combat", gameplay.narrative_combat),
         (f"damage_{gameplay.damage_taken}", gameplay.damage_taken != 100),
         (f"enemy_health_{gameplay.enemy_health}", gameplay.enemy_health != 100),
         (f"enemy_speed_{gameplay.enemy_speed}", gameplay.enemy_speed != 100),

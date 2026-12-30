@@ -930,6 +930,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self._add_percent_row(difficulty_group, "enemy_health", "Enemy Health", "How many hits enemies and bosses take.")
         self._add_percent_row(difficulty_group, "enemy_speed", "Enemy Speed", "How fast enemies move and attack.")
         self.one_hit_ko_row = self._add_tweak_row(difficulty_group, "One-Hit KO", "Any hit knocks Raz out.")
+        self.narrative_combat_row = self._add_tweak_row(
+            difficulty_group,
+            "Narrative Combat",
+            "Halves enemy health and doubles player damage for story-focused combat.",
+        )
         self.meat_circus_row = self._add_tweak_row(
             difficulty_group,
             "Original Meat Circus",
@@ -2155,6 +2160,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.enemies_attack_row.set_active(g.enemies_attack)
             self.one_hit_ko_row.set_active(g.one_hit_ko)
             self.meat_circus_row.set_active(g.original_meat_circus)
+            self.narrative_combat_row.set_active(g.narrative_combat)
             for name, row in self.percent_rows.items():
                 row.set_selected([value for value, _ in PERCENT_CHOICES[name]].index(getattr(g, name)))
             self.camera_shake_row.set_active(g.disable_camera_shake)
@@ -2369,6 +2375,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             enemies_attack=self.enemies_attack_row.get_active(),
             one_hit_ko=self.one_hit_ko_row.get_active(),
             original_meat_circus=self.meat_circus_row.get_active(),
+            narrative_combat=self.narrative_combat_row.get_active(),
             disable_camera_shake=self.camera_shake_row.get_active(),
             regenerate_health=self.regen_row.get_active(),
             unlimited_lives=self.lives_row.get_active(),

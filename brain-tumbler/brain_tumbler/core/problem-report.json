@@ -132,6 +132,7 @@
       "enemy_speed": 100,
       "one_hit_ko": false,
       "original_meat_circus": false,
+      "narrative_combat": false,
       "gravity": 100,
       "player_speed": 100,
       "player_size": 100,
