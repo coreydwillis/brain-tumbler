@@ -107,6 +107,7 @@ int main() {
     // Set global sync table BEFORE Client 1 joins to verify late-join snapshot!
     host.session().global_sync_table().set("welcome_banner", std::string("Whispering Rock Lobby"));
     host.tick(host_ad, 0.05f); // Drains dirty keys + auto-skips ST00 -> CASA!
+    host.tick(host_ad, 0.05f); // Publish the new level before testing in-game effects.
     {
         auto& table = host.session().global_sync_table();
         GameModeFxState radio_fx;
