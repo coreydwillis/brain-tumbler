@@ -1499,6 +1499,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
                 if (read_sync_bool(gst, "raceHold")) panel.center_alert = "WAITING FOR EVERYONE TO LOAD IN";
                 const FirstPersonState& fp = first_person();
                 if (fp.on) {
+                    if (fp.punch.key) panel.subtitle += std::string("  |  ") + fp.punch.key + ": PUNCH";
                     panel.crosshair = fp.target >= 0 ? 2 : 1;
                     panel.crosshair_fill = std::min(1.0f, fp.held_sec / kDustSec);
                 }

@@ -16,6 +16,7 @@
 #include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
+#include "adapter/win32_web_bindings.h"
 #include "core/autosave_path.h"
 #include "core/config.h"
 #include "core/crash_note.h"
@@ -566,6 +567,13 @@ void ensure_win_video_skip_hooks() {
 // natively on Windows and under CrossOver/Whisky/Wine on macOS & Proton on Linux).
 class Win32Adapter final : public EngineAdapter {
 public:
+    int get_input_binding(int action, int slot) const override {
+        return bindings_ ? reinterpret_cast<int (*)(int, int)>(bindings_.get)(action, slot) : -1;
+    }
+    bool set_input_binding(int action, int input, int slot) override {
+        return bindings_ && reinterpret_cast<bool (*)(int, int, int)>(bindings_.set)(action, input, slot);
+    }
+
     bool initialize() override {
         offsets_ = load_win32_offsets(resolve_win_path("brain-tumbler.ini"));
         std::uint32_t pe_timestamp = 0;
@@ -578,6 +586,7 @@ public:
             if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
                 const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
                 if (nt->Signature == IMAGE_NT_SIGNATURE) {
+                    bindings_ = find_win32_input_bindings(base, pe_base, nt->OptionalHeader.SizeOfImage);
                     pe_timestamp = static_cast<std::uint32_t>(nt->FileHeader.TimeDateStamp);
                     pe_image_size = static_cast<std::size_t>(nt->OptionalHeader.SizeOfImage);
                     if (!offsets_.is_complete()) {
@@ -1089,6 +1098,7 @@ private:
     }
 
     Win32LuaOffsets offsets_{};
+    Win32InputBindings bindings_{};
     mutable std::uint8_t preload_only_ = 0; // what the game had, while it's changed
     bool loose_files_ = false; // our own files are wanted on the shared brain
     bool dressed_up_ = false; // the shared brain shows another character, whose files are cached ones

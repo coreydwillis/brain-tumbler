@@ -362,6 +362,15 @@ static void set_macos_mp_no_save(bool enable, std::uintptr_t fn_addr) {
 
 class MacOSDylibAdapter final : public EngineAdapter {
 public:
+    int get_input_binding(int action, int slot) const override {
+        static const auto fn = reinterpret_cast<int (*)(int, int)>(find_main_macho_symbol("__Z10GetBindingii"));
+        return fn ? fn(action, slot) : -1;
+    }
+    bool set_input_binding(int action, int input, int slot) override {
+        static const auto fn = reinterpret_cast<bool (*)(int, int, int)>(find_main_macho_symbol("__Z10SetBindingiii"));
+        return fn && fn(action, input, slot);
+    }
+
     bool initialize() override {
         syms_.resolve();
         write_log_line("[multiplayer] Brain Tumbler v" BRAIN_TUMBLER_VERSION ", multiplayer v" MULTIPLAYER_VERSION);

@@ -5,6 +5,7 @@
 // asks for it so far. Another mode needs only its own line in wants_first_person().
 
 #include "adapter/engine_adapter.h"
+#include "adapter/web_punch_binding.h"
 #include "mods/gamemode_manager.h"
 #include "net/network_manager.h"
 #include "ui/first_person_view.h"
@@ -24,6 +25,8 @@ struct FirstPersonState {
     bool wanted = false;   // the mode wants it
     bool on = false;       // and the game is showing it, which it isn't in a cutscene
     FirstPersonView view;
+    WebPunchBinding punch;
+    bool punch_attempted = false;
     Clock::time_point last{};
 
     // Web Busters
@@ -79,6 +82,8 @@ inline int web_in_sight(const std::vector<WebSpot>& spots, std::uint32_t up, con
 inline void stop_first_person(EngineAdapter& adapter, FirstPersonState& fp) {
     overlay_mouse().set_looking(false);
     if (!fp.wanted && !fp.on && fp.spots.empty()) return;
+    fp.punch.restore(adapter);
+    if (fp.punch.slot >= 0) return; // Retry restoration on the next frame.
     fp = FirstPersonState{};
     adapter.execute_game_lua("if __psycoop_fp_off then __psycoop_fp_off() __psycoop_webs_clear() end");
 }
@@ -175,6 +180,18 @@ inline void tick_first_person(CoopNetworkManager& net, EngineAdapter& adapter, G
         fp.view.face(net.latest_player_state(me).rotation_deg.y);
         fp.view.face_along(way("__psycoop_fp_body_"));
         fp.last = now;
+    }
+    // The game's controls menu must see the original bindings.
+    if (in_panel) {
+        fp.punch.restore(adapter);
+        fp.punch_attempted = false;
+    } else if (!fp.punch_attempted && fp.punch.slot < 0) {
+        fp.punch_attempted = true;
+        if (fp.punch.enable(adapter)) {
+            adapter.show_hud_message(std::string("Web Busters: press ") + fp.punch.key + " to punch.");
+        } else {
+            adapter.show_hud_message("Web Busters: unable to assign a free punch key.");
+        }
     }
     const float dt = std::clamp(std::chrono::duration<float>(now - fp.last).count(), 0.0f, 0.25f);
     fp.last = now;

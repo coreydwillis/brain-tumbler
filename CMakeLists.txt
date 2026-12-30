@@ -322,6 +322,10 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
     target_link_libraries(test_overlay_mouse PRIVATE brain_tumbler_core brain_tumbler_lua54)
     add_test(NAME test_overlay_mouse COMMAND test_overlay_mouse)
 
+    add_executable(test_web_punch_binding tests/test_web_punch_binding.cpp)
+    target_include_directories(test_web_punch_binding PRIVATE src)
+    add_test(NAME test_web_punch_binding COMMAND test_web_punch_binding)
+
     add_executable(test_framerate tests/test_framerate.cpp)
     target_link_libraries(test_framerate PRIVATE brain_tumbler_core)
     add_test(NAME test_framerate COMMAND test_framerate)
@@ -393,6 +397,7 @@ if (BRAIN_TUMBLER_BUILD_TESTS)
         test_lua_mod_host
         test_decomp_adapter
         test_overlay_mouse
+        test_web_punch_binding
         test_character_fit
         test_remote_effects
         test_local_play_history

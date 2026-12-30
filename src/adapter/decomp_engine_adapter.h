@@ -48,6 +48,9 @@ struct DecompEngineHooks {
     LuaToNumberFn lua_tonumber = nullptr;
     LuaToStringFn lua_tostring = nullptr;
     LuaTypeFn lua_type = nullptr;
+    // Optional runtime input bindings for modes that temporarily remap Attack.
+    int (*get_input_binding)(void*, int, int) = nullptr;
+    bool (*set_input_binding)(void*, int, int, int) = nullptr;
 
     bool is_complete() const {
         return get_global_lua_state != nullptr &&
@@ -66,6 +69,13 @@ struct DecompEngineHooks {
 // 45 playable characters, co-op sync, Chaos Mutators, and Lobby Voting work out of the box.
 class DecompEngineAdapter final : public EngineAdapter {
 public:
+    int get_input_binding(int action, int slot) const override {
+        return hooks_.get_input_binding ? hooks_.get_input_binding(hooks_.user_data, action, slot) : -1;
+    }
+    bool set_input_binding(int action, int input, int slot) override {
+        return hooks_.set_input_binding && hooks_.set_input_binding(hooks_.user_data, action, input, slot);
+    }
+
     explicit DecompEngineAdapter(DecompEngineHooks hooks = {}) : hooks_(hooks) {}
 
     void set_hooks(const DecompEngineHooks& hooks) {
