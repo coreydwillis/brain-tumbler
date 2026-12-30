@@ -86,8 +86,14 @@ class TestGameplay(unittest.TestCase):
         self.assertEqual(ModernizationFixes.from_dict(fixes.to_dict()), fixes)
 
     def test_bad_values_fall_back_to_defaults(self) -> None:
-        self.assertEqual(GameplaySettings.from_dict({"damage_taken": "double", "gravity": 51, "player_size": [55]}), GameplaySettings())
+        self.assertEqual(GameplaySettings.from_dict({"damage_taken": "double", "camera_shake": 37, "gravity": 51, "player_size": [55]}), GameplaySettings())
         self.assertEqual(GameplaySettings.from_dict(["nope"]), GameplaySettings())
+
+    def test_camera_shake_intensity(self) -> None:
+        settings = GameplaySettings(camera_shake=50)
+        self.assertEqual(GameplaySettings.from_dict(settings.to_dict()).camera_shake, 50)
+        self.assertIn("camera_shake_50", build_tweak_list(settings, ModernizationFixes()).split(","))
+        self.assertNotIn("camera_shake_100", build_tweak_list(GameplaySettings(), ModernizationFixes()).split(","))
 
     def test_the_game_script_knows_every_name(self) -> None:
         script = (ROOT.parent / "shared/tweaks/tweaks.lua").read_text(encoding="utf-8")
