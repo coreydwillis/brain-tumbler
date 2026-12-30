@@ -367,7 +367,7 @@ constexpr const char* kWebBustersLua = R"lua(
                 local turn = i * 30 + r * 13
                 local x, z = px + sin(turn) * radii[r], pz + cos(turn) * radii[r]
                 local hit, hx, hy, hz, nx, ny = CheckForCollision(x, py + 150, z, x, py - 200, z, 8, 0, Global.player)
-                if hit == 1 and hy and ny and (ny >= 0.8 or ny <= -0.8) and hy <= py + 100 and hy >= py - 150 then
+                if hit == 1 and hy and ny and ny >= 0.8 and hy <= py + 100 and hy >= py - 150 then
                     local ceiling = CheckForCollision(x, hy + 15, z, x, hy + 110, z, 8, 0, Global.player)
                     local path = CheckForCollision(px, py + 60, pz, x, hy + 60, z, 8, 0, Global.player)
                     if ceiling == 0 and path == 0 then
@@ -394,14 +394,14 @@ constexpr const char* kWebBustersLua = R"lua(
     -- Finds up to 30 places for webs, not far from here and spread out: the level's own first, then by its
     -- collectibles, which players can always get to. The answer is in __psycoop_web_count and
     -- __psycoop_web_v0_0 on, six numbers for each.
-    function __psycoop_web_scan()
+    function __psycoop_web_scan(floor_only)
         __psycoop_web_count = 0
         if (__psycoop_level_age or 0) < 24 or not Global or not Global.player then return end
         local px, py, pz = GetPosition(Global.player)
         if not px then return end
         __psycoop_web_found = {}
         __psycoop_web_px, __psycoop_web_py, __psycoop_web_pz = px, py, pz
-        __psycoop_web_each(__psycoop_web_scan_cb)
+        if not floor_only then __psycoop_web_each(__psycoop_web_scan_cb) end
         local found = __psycoop_web_found
         sort(found, function(a, b) return a.far < b.far end)
         local total = getn(found)
@@ -445,7 +445,7 @@ constexpr const char* kWebBustersLua = R"lua(
             reach = reach * 2
         end
         if n < 12 then n = __psycoop_web_floor_spots(picked, n) end
-        if n == 0 and __psycoop_fp_up_y and __psycoop_fp_up_y < 999 then
+        if not floor_only and n == 0 and __psycoop_fp_up_y and __psycoop_fp_up_y < 999 then
             -- The player's current position is reachable even on a wall or ceiling.
             n = 1
             picked[n] = {x = px + (__psycoop_fp_up_x or 0) * 0.08, y = py + __psycoop_fp_up_y * 0.08,

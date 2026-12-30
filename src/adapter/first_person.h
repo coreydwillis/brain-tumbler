@@ -91,7 +91,8 @@ inline void stop_first_person(EngineAdapter& adapter, FirstPersonState& fp) {
 // Tells the host where webs can go on this map, once the map's objects are there
 inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPersonState& fp, const std::string& level,
                        std::int64_t round, FirstPersonState::Clock::time_point now) {
-    if (!GameModeManager::is_web_map(level)) return;
+    const bool trial = GameModeManager::is_web_trial_map(level);
+    if (!GameModeManager::is_web_map(level) && !trial) return;
     const bool same_offer = fp.offered_round == round && fp.offer_level == level;
     if (same_offer && fp.offered_count >= GameModeManager::kMaxWebSpots) return;
     // A sparse scan can improve as the player moves or the level finishes
@@ -99,7 +100,8 @@ inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPer
     if (now - fp.offered_at < (same_offer ? std::chrono::milliseconds(2000) : std::chrono::milliseconds(700))) return;
     if (same_offer && !GameModeManager::web_spots(net).empty()) return;
     fp.offered_at = now;
-    adapter.execute_game_lua("if __psycoop_web_scan then __psycoop_web_scan() end");
+    adapter.execute_game_lua(trial ? "if __psycoop_web_scan then __psycoop_web_scan(1) end"
+                                    : "if __psycoop_web_scan then __psycoop_web_scan() end");
     const int count = std::min(adapter.read_script_number("__psycoop_web_count"), static_cast<int>(GameModeManager::kMaxWebSpots));
     if (count < 1 || (same_offer && static_cast<std::size_t>(count) <= fp.offered_count)) return;
     std::vector<WebSpot> spots;
@@ -113,6 +115,7 @@ inline void offer_webs(CoopNetworkManager& net, EngineAdapter& adapter, FirstPer
         spots.push_back({Vec3{v[0], v[1], v[2]}, wall ? Vec3{v[3], v[4], v[5]} : Vec3{}, wall});
     }
     const std::size_t sent_count = GameModeManager::read_web_spots(GameModeManager::web_spots_text(spots)).size();
+    if (trial && !GameModeManager::valid_web_trial_spots(spots)) return;
     if (sent_count == 0 || (same_offer && sent_count <= fp.offered_count)) return;
     GameModeManager::offer_web_spots(net, spots);
     fp.offered_round = round;

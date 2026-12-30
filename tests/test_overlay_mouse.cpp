@@ -1524,6 +1524,15 @@ void test_small_web_room() {
             local z = _G["__psycoop_web_v" .. i .. "_2"]
             assert(x >= -300 and x <= 400 and math.abs(z) <= 550)
         end
+        -- Trial maps use checked floors even when authored webs are present.
+        function foreach_entity() error("trial scan used authored objects") end
+        __psycoop_web_scan(1)
+        assert(__psycoop_web_count >= 4 and __psycoop_web_count <= 12)
+        for i = 0, __psycoop_web_count - 1 do
+            assert(_G["__psycoop_web_v" .. i .. "_1"] == 80)
+            assert(_G["__psycoop_web_v" .. i .. "_3"] == -999)
+        end
+        function foreach_entity(cb) cb(web) end
         -- Wall hits on a vertical cast must not be accepted as floor.
         function CheckForCollision(x, y, z, x2, y2, z2)
             if x == x2 and z == z2 and y > 0 and y2 < 0 then return 1, x, 0, z, 1, 0, 0 end
@@ -1531,6 +1540,15 @@ void test_small_web_room() {
         end
         __psycoop_web_scan()
         assert(__psycoop_web_count == 1)
+        __psycoop_web_scan(1)
+        assert(__psycoop_web_count == 0)
+        -- Downward-facing ceilings must never be treated as trial floors.
+        function CheckForCollision(x, y, z, x2, y2, z2)
+            if x == x2 and z == z2 and y > 0 and y2 < 0 then return 1, x, 0, z, 0, -1, 0 end
+            return 0
+        end
+        __psycoop_web_scan(1)
+        assert(__psycoop_web_count == 0)
         __psycoop_fp_up_x, __psycoop_fp_up_y, __psycoop_fp_up_z = 1000, 0, 0
         function foreach_entity(cb) end
         function CheckForCollision() error("world-Y sampler ran on a wall") end

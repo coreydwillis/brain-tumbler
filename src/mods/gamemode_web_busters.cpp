@@ -43,6 +43,25 @@ bool GameModeManager::is_web_map(const std::string& level) {
     return std::any_of(web_maps().begin(), web_maps().end(), [&](const char* m) { return level == m; });
 }
 
+bool GameModeManager::is_web_trial_map(const std::string& level) {
+    const auto* world = WorldRegistry::find_by_code(level);
+    return world && !is_web_map(world->code);
+}
+
+bool GameModeManager::valid_web_trial_spots(const std::vector<WebSpot>& spots) {
+    if (spots.size() < kMinWebTrialSpots || spots.size() > kMaxWebSpots) return false;
+    for (std::size_t i = 0; i < spots.size(); ++i) {
+        if (spots[i].on_wall) return false;
+        const auto& p = spots[i].pos;
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+            std::fabs(p.x) > 1.0e6f || std::fabs(p.y) > 1.0e6f || std::fabs(p.z) > 1.0e6f) return false;
+        for (std::size_t j = 0; j < i; ++j) {
+            if (apart(spots[i].pos, spots[j].pos) < 140.0f) return false;
+        }
+    }
+    return true;
+}
+
 std::string GameModeManager::web_spots_text(const std::vector<WebSpot>& spots) {
     std::string out;
     for (std::size_t i = 0; i < spots.size() && i < kMaxWebSpots; ++i) {
@@ -139,8 +158,12 @@ void GameModeManager::start_web_busters(CoopNetworkManager& net, EngineAdapter* 
                                         float round_seconds) {
     if (net.role() != NetworkRole::Host || nobody_to_play(net, adapter)) return;
     web_round_duration_sec_ = std::clamp(round_seconds, 30.0f, 600.0f);
-    // Only maps that have cobwebs. From anywhere else, the round is on one of those.
-    const std::string level = next_web_map(arena_level.empty() ? anchor_level(net) : arena_level, true);
+    // Other registered maps can be tried explicitly. Automatic rotation stays
+    // on the authored maps until a trial has enough reachable floor spots.
+    const std::string here = arena_level.empty() ? anchor_level(net) : arena_level;
+    const std::string level = !arena_level.empty() && is_web_trial_map(arena_level)
+        ? WorldRegistry::find_by_code(arena_level)->code
+        : next_web_map(is_web_map(here) ? here : "", true);
     begin_round(net, GameMode::WebBusters, level, web_round_duration_sec_, 0);
     clear_webs(net);
     web_waiting_ = true;
@@ -196,7 +219,7 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
     const auto& players = net.session().network_players();
     web_wait_sec_ += dt_seconds;
     // Places the host marked with /markspot come first
-    if (const std::vector<Vec3> marked = marked_spots(arena); marked.size() >= 4) {
+    if (const std::vector<Vec3> marked = marked_spots(arena); !is_web_trial_map(arena) && marked.size() >= 4) {
         std::vector<WebSpot> spots;
         for (const Vec3& p : marked) spots.push_back({Vec3{p.x, p.y + 80.0f, p.z}, Vec3{}, false});
         use_web_spots(net, spots);
@@ -204,12 +227,15 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
     }
     std::vector<WebSpot> best;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        // Trial geometry must come from the host local collision scan.
+        if (is_web_trial_map(arena) && i != net.local_global_index()) continue;
         if (!mode_player(net, i) || !net.has_player_state(i) || players[i].level_code != arena) continue;
         std::istringstream offer(text_of(net.session().player_sync_table(i), "webOffer"));
         std::int64_t round = 0;
         std::string level, list;
         if (!(offer >> round >> level >> list) || round != round_number_ || level != arena) continue;
         const std::vector<WebSpot> spots = read_web_spots(list);
+        if (is_web_trial_map(arena) && !valid_web_trial_spots(spots)) continue;
         const Vec3 there = net.latest_player_state(i).position;
         if (spots.size() <= best.size() || std::any_of(spots.begin(), spots.end(), [&](const WebSpot& s) { return apart(s.pos, there) > kMapReach; })) continue;
         best = spots;
@@ -223,6 +249,7 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
         return;
     }
     if (web_wait_sec_ < kNoSpotsSec) return;
+    if (is_web_trial_map(arena)) return;
     // No geometry was reported. The known start is reachable; arbitrary
     // offsets can put webs outside small rooms or behind walls.
     use_web_spots(net, {{Vec3{race_start_.x, race_start_.y + 80.0f, race_start_.z}, Vec3{}, false}});
@@ -301,6 +328,11 @@ void GameModeManager::tick_web_busters(CoopNetworkManager& net, float dt_seconds
     const std::string arena = text_of(net.session().global_sync_table(), "arenaLevel");
     // The webs are up during the countdown, so nobody waits for them after GO
     if (web_waiting_ && race_start_known_) find_web_spots(net, dt_seconds, arena);
+    if (web_waiting_ && race_start_known_ && is_web_trial_map(arena) && web_wait_sec_ >= kNoSpotsSec) {
+        net.send_chat("Web Busters: this map has too few reachable floor spots. Moving to an established map.");
+        start_web_busters(net, adapter, next_web_map("", false), web_round_duration_sec_);
+        return;
+    }
     if (!web_waiting_ || !race_start_known_) web_wait_sec_ = 0.0f;
     if (hold_race_start(net, dt_seconds, adapter, arena)) {
         web_elapsed_sec_ = 0.0f;
