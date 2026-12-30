@@ -105,7 +105,8 @@ class TestPcCdSupport(unittest.TestCase):
             # Simulate patching over the files, then restore.
             exe.write_bytes(b"patched-exe")
             readme.write_bytes(b"patched-readme")
-            restored = pc_cd.restore_unpatched_backup(game_dir, backup_dir)
+            with patch.object(core, "detect_windows_exe_variant", return_value="cd_104"):
+                restored = pc_cd.restore_unpatched_backup(game_dir, backup_dir)
             self.assertEqual(len(restored), 38)
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
             self.assertEqual(readme.read_bytes(), b"orig:ReadMe.txt")
@@ -142,6 +143,13 @@ class TestPcCdSupport(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "identify"):
                 pc_cd.restore_unpatched_backup(game, backup)
             self.assertEqual(target.read_bytes(), b"current")
+            manifest["source_exe_sha256"] = core.PC_CD_UNPATCHED_EXE_SHA256
+            (backup / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            for variant in ("", "gog_modern"):
+                with patch.object(core, "detect_windows_exe_variant", return_value=variant):
+                    with self.assertRaisesRegex(ValueError, "verified PC CD"):
+                        pc_cd.restore_unpatched_backup(game, backup)
+                self.assertEqual(target.read_bytes(), b"current")
 
     def test_backup_rejects_missing_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

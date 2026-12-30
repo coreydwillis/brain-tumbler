@@ -191,6 +191,8 @@ def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
         raise ValueError("Backup manifest must contain exactly the patch 1.04 file set.")
     if files["Psychonauts.exe"] != core.PC_CD_UNPATCHED_EXE_SHA256:
         raise ValueError("Backup manifest has an unexpected executable hash.")
+    if core.detect_windows_exe_variant(game_dir) not in ("cd_104", "cd_unpatched"):
+        raise ValueError("Restore requires a verified PC CD installation.")
 
     # Verify every file before modifying game_dir.
     verified: list[tuple[str, Path, Path]] = []
