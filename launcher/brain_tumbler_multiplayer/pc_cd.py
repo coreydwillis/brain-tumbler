@@ -9,6 +9,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from . import core
@@ -219,11 +220,15 @@ def apply_patch_104(
     game_dir = game_dir.resolve()
     patch_installer = patch_installer.absolute()
     backup = backup_for_patch_104(game_dir, patch_installer, backup_dir)
-    if not core.is_official_patch_104(patch_installer):
-        raise ValueError(f"Patch verification failed. Backup is at {backup}.")
-    print(f"Backup created: {backup}", flush=True)
-    print(f"Select this game directory in the patch wizard: {game_dir}", flush=True)
-    result = subprocess.run([str(patch_installer)], cwd=game_dir, check=False)
+    # Verify the private copy that will actually be executed.
+    with tempfile.TemporaryDirectory(prefix="brain-tumbler-patch-") as temp:
+        executable = Path(temp) / patch_installer.name
+        shutil.copyfile(patch_installer, executable)
+        if not core.is_official_patch_104(executable):
+            raise ValueError(f"Patch verification failed. Backup is at {backup}.")
+        print(f"Backup created: {backup}", flush=True)
+        print(f"Select this game directory in the patch wizard: {game_dir}", flush=True)
+        result = subprocess.run([str(executable)], cwd=game_dir, check=False)
     if result.returncode != 0:
         raise ValueError(f"Patch installer exited with code {result.returncode}. Backup is at {backup}.")
     if core.detect_windows_exe_variant(game_dir) != "cd_104":
@@ -253,8 +258,9 @@ def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
         raise ValueError("Backup manifest must contain exactly the patch 1.04 file set.")
     if files["Psychonauts.exe"] != core.PC_CD_UNPATCHED_EXE_SHA256:
         raise ValueError("Backup manifest has an unexpected executable hash.")
-    if core.detect_windows_exe_variant(game_dir) not in ("cd_104", "cd_unpatched"):
-        raise ValueError("Restore requires a verified PC CD installation.")
+    if (core.detect_windows_exe_variant(game_dir) not in ("cd_104", "cd_unpatched")
+            and _find_case_insensitive(game_dir, "WorkResource/Scripts/packfile/common.lpf") is None):
+        raise ValueError("Restore requires a verified PC CD installation or a damaged install with its game data.")
 
     # Verify every file before modifying game_dir.
     verified: list[tuple[str, Path, Path]] = []

@@ -30,6 +30,7 @@ class TestPcCdSupport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             game, installer, backup = root / "game", root / "patch.exe", root / "backup"
+            installer.write_bytes(b"patch")
             events = []
 
             def make_backup(*args):
@@ -38,7 +39,9 @@ class TestPcCdSupport(unittest.TestCase):
 
             def run_installer(*args, **kwargs):
                 events.append("run")
-                self.assertEqual(args[0], [str(installer)])
+                launched = Path(args[0][0])
+                self.assertNotEqual(launched, installer)
+                self.assertEqual(launched.read_bytes(), installer.read_bytes())
                 self.assertEqual(kwargs["cwd"], game)
                 return SimpleNamespace(returncode=0)
 
@@ -162,6 +165,12 @@ class TestPcCdSupport(unittest.TestCase):
             self.assertEqual(len(restored), 38)
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
             self.assertEqual(readme.read_bytes(), b"orig:ReadMe.txt")
+
+            # A failed installer can leave the executable unrecognized.
+            exe.write_bytes(b"partial-exe")
+            with patch.object(core, "detect_windows_exe_variant", return_value=""):
+                pc_cd.restore_unpatched_backup(game_dir, backup_dir)
+            self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
 
             outside = root / "outside.txt"
             outside.write_bytes(b"outside")
