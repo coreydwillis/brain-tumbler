@@ -301,6 +301,18 @@ static const char SHAKE_SCALE_CHECK[] =
     "CameraStartShakeRandom(2, 3, 4, 10, 20, 30)\n"
     "expect(shakeLog.r[4] == 10 and shakeLog.r[5] == 20 and shakeLog.r[6] == 30, 'default passes full shake')\n";
 
+static const char NARRATIVE_API[] =
+    "hit = add('global.enemies.Tank', {Name = 'c', maxHP = 20, HP = 20, "
+    "  takeDamage = function(self, n) self.HP = self.HP - n end, "
+    "  setHealthBar = function(self, hp, mx) self.bar = {hp, mx} end})\n"
+    "counter = add('global.enemies.Censor', {Name = 'k', hits = 0, "
+    "  onPsiBlast = function(self) self.hits = self.hits + 1 end})\n";
+
+static const char NARRATIVE_CHECK[] =
+    "expect(hit.maxHP == 10 and hit.HP == 10, 'narrative combat halves enemy maxHP')\n"
+    "hit:takeDamage(2) expect(hit.HP == 6, 'narrative combat doubles player damage on Lua-health enemy')\n"
+    "counter:onPsiBlast() expect(counter.hits == 4, 'narrative combat scales hit-counter enemy (2x dmg / 0.5x HP)')\n";
+
 static const char START_CAMERA_API[] =
     "kCAMERA_CHASE = 7 cameraCalls = 0 function SetCamera(mode) "
     "expect(mode == kCAMERA_CHASE, 'chase camera') cameraCalls = cameraCalls + 1 end\n"
@@ -611,6 +623,7 @@ int main(void) {
     scenario("all options", all, NULL, ALL_ON);
     scenario("camera shake", "disable_camera_shake", SHAKE_API, SHAKE_CHECK);
     scenario("camera shake scale", "camera_shake_50", SHAKE_SCALE_API, SHAKE_SCALE_CHECK);
+    scenario("narrative combat", "narrative_combat", NARRATIVE_API, NARRATIVE_CHECK);
     scenario("ambient volume", "ambient_volume_50", AMBIENT_API, AMBIENT_CHECK);
     scenario("start menu camera", "fix_start_camera", START_CAMERA_API, START_CAMERA_CHECK);
     scenario("start menu camera disabled", "", START_CAMERA_API,

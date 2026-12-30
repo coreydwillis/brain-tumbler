@@ -205,11 +205,31 @@ if ratio < 0 then return 0 end
 if ratio > 1 then return 1 end
 return ratio
 end
-function PsyCoopTweakEnemyHits(e, amount, health)
-if e.PsyCoopTweakLuaHealth == 1 or health == 100 then
+function PsyCoopTweakEnemyHealthPct()
+local health = PsyCoopTweakNumber("enemy_health", 100)
+if health == 100 and PsyCoopTweakOn("narrative_combat") then
+return 50
+end
+return health
+end
+function PsyCoopTweakPlayerDamagePct()
+local pct = PsyCoopTweakNumber("player_damage", 100)
+if pct == 100 and PsyCoopTweakOn("narrative_combat") then
+return 200
+end
+if pct < 25 then return 25 elseif pct > 500 then return 500 end
+return pct
+end
+function PsyCoopTweakEnemyHits(e, amount, health, playerDmg)
+playerDmg = playerDmg or 100
+local factor = playerDmg / 100
+if e.PsyCoopTweakLuaHealth ~= 1 and health ~= 100 then
+factor = factor * 100 / health
+end
+if factor == 1 then
 return amount
 end
-local owed = (e.PsyCoopTweakHits or 0) + amount * 100 / health
+local owed = (e.PsyCoopTweakHits or 0) + amount * factor
 local hits = floor(owed + 0.0001)
 if hits < 0 then hits = 0 end
 e.PsyCoopTweakHits = owed - hits
@@ -226,7 +246,7 @@ local worth = 1
 if counted and type(amount) == "number" and amount > 0 then
 worth = amount
 end
-local hits = PsyCoopTweakEnemyHits(e, worth, PsyCoopTweakNumber("enemy_health", 100))
+local hits = PsyCoopTweakEnemyHits(e, worth, PsyCoopTweakEnemyHealthPct(), PsyCoopTweakPlayerDamagePct())
 if hits <= 0 then
 return
 end
@@ -235,8 +255,10 @@ local result
 if counted then
 result = original(e, hits, a, b, c)
 else
+local total = hits
+if total > 5 then total = 5 end
 result = original(e, amount, a, b, c)
-if hits >= 2 then
+for i = 2, total do
 original(e, amount, a, b, c)
 end
 end
@@ -258,8 +280,9 @@ end
 end
 end
 function PsyCoopTweakEnemy(e)
-local health = PsyCoopTweakNumber("enemy_health", 100)
-if health ~= 100 then
+local health = PsyCoopTweakEnemyHealthPct()
+local playerDmg = PsyCoopTweakPlayerDamagePct()
+if health ~= 100 or playerDmg ~= 100 then
 PsyCoopTweakHookEnemy(e)
 end
 PsyCoopTweakScaleEnemy(e, health, PsyCoopTweakNumber("enemy_speed", 100))
@@ -452,7 +475,8 @@ PsyCoopTweakRestore(e)
 end
 elseif kind == "global.props.deathplane" then
 if on and not e.PsyCoopTweakOld then
-PsyCoopTweakDeathPlane(e)
+)lua"
+R"lua(PsyCoopTweakDeathPlane(e)
 elseif not on then
 PsyCoopTweakRestore(e)
 end
@@ -475,8 +499,7 @@ if type(Knife) ~= "function" or Knife == PsyCoopTweakNewKnife then
 return
 end
 local original = Knife
-)lua"
-R"lua(PsyCoopTweakNewKnife = function(a, b, c)
+PsyCoopTweakNewKnife = function(a, b, c)
 local knife = %original(a, b, c)
 if type(knife) == "table" and PsyCoopTweakOn("original_meat_circus") then
 PsyCoopTweakMeatCircus(knife, "global.enemies.knife")
@@ -739,8 +762,8 @@ end
 PsyCoopTweakScan = PsyCoopTweakRead and 1 or 0
 PsyCoopTweakRead = PsyCoopTweakTweaks
 PsyCoopTweakEnemies = PsyCoopTweakEnemies or 0
-if PsyCoopTweakOn("peaceful_enemies") or PsyCoopTweakNumber("enemy_health", 100) ~= 100 or
-PsyCoopTweakNumber("enemy_speed", 100) ~= 100 then
+if PsyCoopTweakOn("peaceful_enemies") or PsyCoopTweakEnemyHealthPct() ~= 100 or
+PsyCoopTweakPlayerDamagePct() ~= 100 or PsyCoopTweakNumber("enemy_speed", 100) ~= 100 then
 PsyCoopTweakEnemies = 1
 PsyCoopTweakScan = 1
 end

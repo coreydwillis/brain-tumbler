@@ -236,12 +236,34 @@ function PsyLauncherPart(ratio)
   return ratio
 end
 
+function PsyLauncherEnemyHealthPct()
+  local health = PsyLauncherNumber("enemy_health", 100)
+  if health == 100 and PsyLauncherOn("narrative_combat") then
+    return 50
+  end
+  return health
+end
+
+function PsyLauncherPlayerDamagePct()
+  local pct = PsyLauncherNumber("player_damage", 100)
+  if pct == 100 and PsyLauncherOn("narrative_combat") then
+    return 200
+  end
+  if pct < 25 then return 25 elseif pct > 500 then return 500 end
+  return pct
+end
+
 -- Some enemies count hits instead of health. Returns how many hits this one is worth.
-function PsyLauncherEnemyHits(e, amount, health)
-  if e.PsyLauncherLuaHealth == 1 or health == 100 then
+function PsyLauncherEnemyHits(e, amount, health, playerDmg)
+  playerDmg = playerDmg or 100
+  local factor = playerDmg / 100
+  if e.PsyLauncherLuaHealth ~= 1 and health ~= 100 then
+    factor = factor * 100 / health
+  end
+  if factor == 1 then
     return amount
   end
-  local owed = (e.PsyLauncherHits or 0) + amount * 100 / health
+  local owed = (e.PsyLauncherHits or 0) + amount * factor
   local hits = floor(owed + 0.0001)
   if hits < 0 then hits = 0 end
   e.PsyLauncherHits = owed - hits
@@ -260,7 +282,7 @@ function PsyLauncherHitEnemy(e, name, amount, a, b, c)
   if counted and type(amount) == "number" and amount > 0 then
     worth = amount
   end
-  local hits = PsyLauncherEnemyHits(e, worth, PsyLauncherNumber("enemy_health", 100))
+  local hits = PsyLauncherEnemyHits(e, worth, PsyLauncherEnemyHealthPct(), PsyLauncherPlayerDamagePct())
   if hits <= 0 then
     return
   end
@@ -269,8 +291,10 @@ function PsyLauncherHitEnemy(e, name, amount, a, b, c)
   if counted then
     result = original(e, hits, a, b, c)
   else
+    local total = hits
+    if total > 5 then total = 5 end
     result = original(e, amount, a, b, c)
-    if hits >= 2 then
+    for i = 2, total do
       original(e, amount, a, b, c)
     end
   end
@@ -294,8 +318,9 @@ function PsyLauncherHookEnemy(e)
 end
 
 function PsyLauncherEnemy(e)
-  local health = PsyLauncherNumber("enemy_health", 100)
-  if health ~= 100 then
+  local health = PsyLauncherEnemyHealthPct()
+  local playerDmg = PsyLauncherPlayerDamagePct()
+  if health ~= 100 or playerDmg ~= 100 then
     PsyLauncherHookEnemy(e)
   end
   PsyLauncherScaleEnemy(e, health, PsyLauncherNumber("enemy_speed", 100))
@@ -842,8 +867,8 @@ function PsyLauncherReadOptions()
   PsyLauncherRead = PsyLauncherTweaks
   -- Stays 1 for the rest of the level, so that enemies are put back when it's turned off.
   PsyLauncherEnemies = PsyLauncherEnemies or 0
-  if PsyLauncherOn("peaceful_enemies") or PsyLauncherNumber("enemy_health", 100) ~= 100 or
-     PsyLauncherNumber("enemy_speed", 100) ~= 100 then
+  if PsyLauncherOn("peaceful_enemies") or PsyLauncherEnemyHealthPct() ~= 100 or
+     PsyLauncherPlayerDamagePct() ~= 100 or PsyLauncherNumber("enemy_speed", 100) ~= 100 then
     PsyLauncherEnemies = 1
     PsyLauncherScan = 1
   end
