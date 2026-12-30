@@ -1144,6 +1144,7 @@ private:
             }
         }
         fs::remove(path_ / LIST_NAME, ignored);
+        for (const char *name : {"prototype.ppf", "prototype.apf", "prototype.txt"}) fs::remove(path_ / name, ignored);
     }
 
     fs::path path_, lock_file_;
@@ -1151,7 +1152,6 @@ private:
 };
 
 void remove_added(const fs::path &folder) {
-    Stage stage(folder); /* keeps a conversion from adding files meanwhile */
     for (const std::string &name : added_files(folder)) fs::remove(folder / name);
     fs::remove(folder / LIST_NAME);
 }
@@ -1163,6 +1163,9 @@ bool installed(const fs::path &folder, const Level &level, const std::vector<std
     }
     return true;
 }
+
+void say(std::initializer_list<std::string> words);
+#include "prototype-content.h"
 
 /* --- Commands. Each line of output is split by tabs, for the launchers to read. ------------ */
 
@@ -1262,13 +1265,26 @@ int run(const std::vector<fs::path> &args) {
     try {
         if (command == "check" && args.size() == 2) check(args[1]);
         else if (command == "add" && args.size() == 3) add(args[1], args[2]);
-        else if (command == "list" && args.size() == 2) list(args[1]);
-        else if (command == "remove" && args.size() == 2) remove_added(pack_folder(args[1]));
+        else if (command == "list" && args.size() == 2) { list(args[1]); prototype::list(args[1]); }
+        else if (command == "remove" && args.size() == 2) {
+            const fs::path folder = pack_folder(args[1]);
+            Stage stage(folder); /* hold the conversion lock through both removals */
+            remove_added(folder);
+            prototype::remove_all(args[1]);
+        }
+        else if (command == "prototype-scan" && args.size() == 2) prototype::scan(args[1]);
+        else if (command == "prototype-add" && args.size() == 4) prototype::add(args[1], args[2], args[3].u8string());
+        else if (command == "prototype-list" && args.size() == 2) prototype::list(args[1]);
+        else if (command == "prototype-remove" && args.size() == 3) prototype::remove(args[1], args[2].u8string());
         else {
             std::cerr << "Usage: cut-levels check IMAGE\n"
                          "       cut-levels add IMAGE GAME\n"
                          "       cut-levels list GAME\n"
-                         "       cut-levels remove GAME\n";
+                         "       cut-levels remove GAME\n"
+                         "       cut-levels prototype-scan FOLDER_OR_IMAGE\n"
+                         "       cut-levels prototype-add FOLDER_OR_IMAGE GAME LEVEL\n"
+                         "       cut-levels prototype-list GAME\n"
+                         "       cut-levels prototype-remove GAME LEVEL\n";
             return 2;
         }
         return 0;

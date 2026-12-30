@@ -1,5 +1,43 @@
 # Cut Content
 
+## Xbox Prototypes
+
+**Settings > Cut Content > Xbox Prototypes** reads a folder containing one of your own Xbox
+`.iso` or `.bin` images. The image stays in its original location. Brain Tumbler does not
+download or include game files.
+
+Choose a level and prepare it, then select it in the level list and choose **Play Level**.
+The February 2005 port is experimental. It combines the Xbox scene and compatible models
+and scripts with the corresponding PC pack. Textures and audio come from the PC game, and
+Xbox-only textures, audio and other files are not converted. Some objects or behavior may
+be missing. Play has not been verified in the game. The December 2004 scenes and many of
+their models use versions the PC game cannot read, so preparation is currently unavailable
+for them.
+
+These are individual level visits. Saving is blocked using the same protection as the PS2
+levels, and normal story progression across levels is not supported. Close Psychonauts
+before preparing or removing levels. **Remove Levels** removes the converted PS2 and Xbox
+levels that Brain Tumbler still owns. Files changed by another mod are left alone.
+
+The converter accepts a folder or image path on the command line.
+Scanning reads each level pack to identify its scene version and report whether
+preparation is available. This can take a few seconds. The December packs use
+scene versions 0x13B and 0x13C, which still require conversion.
+
+```text
+cut-levels prototype-scan FOLDER_OR_IMAGE
+cut-levels prototype-add FOLDER_OR_IMAGE GAME X05_CALI
+cut-levels prototype-list GAME
+cut-levels prototype-remove GAME X05_CALI
+```
+
+Each prepared level gets a separate name and an ownership record in the game's level pack
+folder. Existing PC level packs are left in place. The converter checks the record before
+removing a level. See [#261](https://github.com/coreydwillis/brain-tumbler/issues/261) for
+the remaining format and play-testing work.
+
+## PS2 Levels
+
 The US PS2 disc of Psychonauts still has 11 test levels and early maps that the PC game doesn't. Brain Tumbler can convert them from your own disc image and start them on Windows, Linux and macOS.
 
 Brain Tumbler has no game files and doesn't download any. You need your own copy of the PS2 disc, as an `.iso` file.

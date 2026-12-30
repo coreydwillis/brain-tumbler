@@ -79,3 +79,11 @@ def add(image: Path | str, game_dir: Path | str, progress: Callable[[str, float 
 
 def remove(game_dir: Path | str) -> None:
     _run("remove", game_dir)
+
+
+def scan_prototype(folder: Path | str) -> list[CutLevel]:
+    return [CutLevel(*words[1:4]) for words in _run("prototype-scan", folder) if words[0] == "prototype"]
+
+
+def add_prototype(folder: Path | str, game_dir: Path | str, level: str) -> None:
+    _run("prototype-add", folder, game_dir, level)

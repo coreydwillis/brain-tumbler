@@ -48,6 +48,17 @@ namespace BrainTumbler
             Run(null, "remove", gameDir);
         }
 
+        public static List<CutLevel> ScanPrototype(string folder)
+        {
+            return Run(null, "prototype-scan", folder).Where(w => w[0] == "prototype" && w.Length > 3)
+                .Select(w => new CutLevel { Name = w[1], Title = w[2], About = w[3] }).ToList();
+        }
+
+        public static void AddPrototype(string folder, string gameDir, string level)
+        {
+            Run(null, "prototype-add", folder, gameDir, level);
+        }
+
         // Backslashes at the end are doubled, or the last one would escape the closing quote
         internal static string Quote(string text)
         {

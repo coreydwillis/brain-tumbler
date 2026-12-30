@@ -18,7 +18,7 @@ namespace BrainTumbler
         List<CutLevel> cutLevels = new List<CutLevel>();
         InkLabel lblDisc, lblCutLevel;
         FluentCombo cbCutLevel;
-        FluentButton btnMuseum, btnDisc, btnPlayCut, btnRemoveCut;
+        FluentButton btnMuseum, btnDisc, btnPlayCut, btnRemoveCut, btnPrototype;
         readonly WorkBar discBar = new WorkBar();
         bool cutContentBusy, changingCutLevels;
         string cutLevelGameDir;
@@ -30,7 +30,8 @@ namespace BrainTumbler
             btnDisc = HostingButton("Choose...", false, ChooseDisc);
             btnPlayCut = HostingButton("Play Level", true, PlayPickedLevel);
             btnRemoveCut = HostingButton("Remove", false, RemoveCutLevels);
-            MatchWidths(btnMuseum, btnDisc, btnPlayCut, btnRemoveCut);
+            btnPrototype = HostingButton("Choose...", false, ChoosePrototype);
+            MatchWidths(btnMuseum, btnDisc, btnPlayCut, btnRemoveCut, btnPrototype);
 
             int y = AddHeading(page, "Museum", 4);
             y = AddNote(page, y, "Walk around the Main Lodge and read how Psychonauts changed between versions. Nothing is saved there.");
@@ -41,11 +42,13 @@ namespace BrainTumbler
 
             cbCutLevel = new FluentCombo { Width = 250 };
             cbCutLevel.SelectedIndexChanged += (o, e) => ShowCutLevel();
-            var level = AddRow(page, y + 64, "Level", "", cbCutLevel);
+            var level = AddRow(page, y + 64, "Installed Level", "", cbCutLevel);
             lblCutLevel = level.Help;
             cutLevelCards.Add(level);
             cutLevelCards.Add(AddRow(page, y + 128, "Play Level", "Starts single player in this level, with your gameplay options", btnPlayCut));
-            cutLevelCards.Add(AddRow(page, y + 192, "Remove Levels", "Takes the converted levels out of the game folder", btnRemoveCut));
+            cutLevelCards.Add(AddRow(page, y + 192, "Remove Levels", "Removes installed PS2 and Xbox levels that Brain Tumbler still owns", btnRemoveCut));
+            y = AddHeading(page, "Xbox Prototypes", y + 260);
+            AddRow(page, y, "Prototype Folder", "Experimental level visits. Saving and story progression are unavailable.", btnPrototype);
             ShowCutLevels(cutLevels);
             return page;
         }
@@ -97,6 +100,60 @@ namespace BrainTumbler
                 if (WorkOnCutLevels(gameDir => CutContent.Add(image, gameDir, (text, done) => OnUi(() => ShowDiscWork(text, done))),
                     "The levels are ready to play."))
                     ShowDiscWork("Reading the disc image...", null);
+            }
+        }
+
+        void ChoosePrototype()
+        {
+            using (var dialog = new FolderBrowserDialog { Description = "Choose the folder containing the Xbox prototype image" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                string folder = dialog.SelectedPath;
+                SetCutContentBusy(true);
+                Task.Factory.StartNew(() =>
+                {
+                    List<CutLevel> found = null;
+                    string error = null;
+                    try { found = CutContent.ScanPrototype(folder); }
+                    catch (Exception ex) { error = ex.Message; }
+                    OnUi(() =>
+                    {
+                        SetCutContentBusy(false);
+                        if (error != null) { MessageDialog.Show(this, "Xbox Prototypes", error, Severity.Error); return; }
+                        string selected = PickPrototype(found);
+                        if (selected != null)
+                            WorkOnCutLevels(game => CutContent.AddPrototype(folder, game, selected),
+                                "The experimental level was added to the level list.");
+                    });
+                });
+            }
+        }
+
+        string PickPrototype(List<CutLevel> levels)
+        {
+            using (var dialog = new Form { Text = "Xbox prototype levels", Width = 410, Height = 420,
+                StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false })
+            {
+                var list = new ListBox { Dock = DockStyle.Fill };
+                foreach (var level in levels) list.Items.Add(level.Title + " - " + level.About);
+                var help = new Label { Dock = DockStyle.Top, Height = 48,
+                    Text = "Choose a level to prepare. December scenes still need conversion." };
+                var add = new Button { Text = "Prepare Level", Dock = DockStyle.Bottom };
+                add.Click += (o, e) =>
+                {
+                    if (list.SelectedIndex < 0) return;
+                    var level = levels[list.SelectedIndex];
+                    if (level.About == "Scene conversion required")
+                    {
+                        MessageDialog.Show(dialog, "Xbox Prototypes", level.About, Severity.Info);
+                        return;
+                    }
+                    dialog.DialogResult = DialogResult.OK;
+                };
+                dialog.Controls.Add(list);
+                dialog.Controls.Add(help);
+                dialog.Controls.Add(add);
+                return dialog.ShowDialog(this) == DialogResult.OK ? levels[list.SelectedIndex].Name : null;
             }
         }
 
@@ -159,6 +216,7 @@ namespace BrainTumbler
         {
             cutContentBusy = busy;
             btnMuseum.Enabled = btnDisc.Enabled = btnPlayCut.Enabled = btnRemoveCut.Enabled = !busy;
+            btnPrototype.Enabled = !busy;
         }
 
         void PlayPickedLevel()

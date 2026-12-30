@@ -42,6 +42,15 @@ enum CutContent {
         _ = try run(["remove", gameDir])
     }
 
+    static func scanPrototype(folder: String) throws -> [CutLevel] {
+        try run(["prototype-scan", folder]).filter { $0[0] == "prototype" && $0.count > 3 }
+            .map { CutLevel(id: $0[1], title: $0[2], about: $0[3]) }
+    }
+
+    static func addPrototype(folder: String, gameDir: String, level: String) throws {
+        _ = try run(["prototype-add", folder, gameDir, level])
+    }
+
     private static func run(_ arguments: [String], onLine: ([String]) -> Void = { _ in }) throws -> [[String]] {
         let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/cut-levels")
         guard FileManager.default.isExecutableFile(atPath: tool.path) else {
@@ -86,6 +95,9 @@ struct CutContentSections: View {
     @State private var status = ""
     @State private var fraction: Double?
     @State private var busy = false
+    @State private var prototypes: [CutLevel] = []
+    @State private var prototypeFolder = ""
+    @State private var prototypePicked = ""
 
     var body: some View {
         Section {
@@ -116,7 +128,7 @@ struct CutContentSections: View {
                 Picker(selection: $picked) {
                     ForEach(levels) { Text($0.title).tag($0.id) }
                 } label: {
-                    Text("Level")
+                    Text("Installed Level")
                     Text(levels.first { $0.id == picked }?.about ?? "")
                 }
                 row("Play Level", "Starts single player in this level, with your gameplay options.") {
@@ -124,7 +136,7 @@ struct CutContentSections: View {
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("Play Level")
                 }
-                row("Remove Levels", "Takes the converted levels out of the game.") {
+                row("Remove Levels", "Removes owned PS2 and Xbox levels from the game.") {
                     Button("Remove") {
                         work(done: "The levels are out of the game.") { try CutContent.remove(gameDir: $0) }
                     }
@@ -135,6 +147,27 @@ struct CutContentSections: View {
         } footer: {
             Text("The PS2 disc still has 11 test levels and early maps that the PC game doesn't. They're unfinished. "
                 + "Nothing is saved while you play one, so your story stays as it is.")
+        }
+        .disabled(busy || changingFiles)
+        Section {
+            row("Prototype Folder", "Choose the folder containing the Xbox disc image.") {
+                Button("Choose…", action: choosePrototype)
+            }
+            if !prototypes.isEmpty {
+                Picker(selection: $prototypePicked) {
+                    ForEach(prototypes) { Text($0.title).tag($0.id) }
+                } label: {
+                    Text("Prototype Level")
+                    Text(prototypes.first { $0.id == prototypePicked }?.about ?? "")
+                }
+                row("Prepare Level", "Adds the selected experimental level to the game folder.") {
+                    Button("Prepare") { preparePrototype() }
+                }
+            }
+        } header: {
+            Text("Xbox Prototypes")
+        } footer: {
+            Text("Experimental level visits without saving or story progression. December scenes still need conversion.")
         }
         .disabled(busy || changingFiles)
         .onAppear { work { _ in } }
@@ -164,6 +197,34 @@ struct CutContentSections: View {
                     fraction = done
                 }
             }
+        }
+    }
+
+    private func choosePrototype() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Xbox Prototype Folder"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        guard panel.runModal() == .OK, let folder = panel.url?.path else { return }
+        work(done: "Prototype levels loaded.") { _ in
+            let found = try CutContent.scanPrototype(folder: folder)
+            DispatchQueue.main.async {
+                prototypeFolder = folder
+                prototypes = found
+                prototypePicked = found.first?.id ?? ""
+            }
+        }
+    }
+
+    private func preparePrototype() {
+        guard let level = prototypes.first(where: { $0.id == prototypePicked }) else { return }
+        guard level.about != "Scene conversion required" else {
+            notify("This scene needs a version conversion before the PC game can load it.")
+            return
+        }
+        let folder = prototypeFolder
+        work(done: "The experimental level was added to the level list.") { game in
+            try CutContent.addPrototype(folder: folder, gameDir: game, level: level.id)
         }
     }
 
