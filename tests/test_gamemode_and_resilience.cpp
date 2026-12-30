@@ -1332,6 +1332,9 @@ int main() {
             {
                 RelayServer relay;
                 assert(relay.start(0));
+                // This test fills routes, so keep unrelated per-address rate budgets from expiring on wall time.
+                auto rate_clock = std::chrono::steady_clock::now();
+                relay.set_limit_clock([&] { return rate_clock += std::chrono::seconds(2); });
                 CoopNetworkManager busy_host, waits;
                 MockAdapter busy_host_ad, waits_ad;
                 busy_host.set_lan_broadcast_enabled(false);
