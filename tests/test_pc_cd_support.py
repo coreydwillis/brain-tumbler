@@ -109,6 +109,20 @@ class TestPcCdSupport(unittest.TestCase):
             with patch.object(core, "_sha256_file", return_value=core.PC_CD_104_EXE_SHA256):
                 self.assertEqual(core.detect_install_edition(game_dir), "Steam (Proton)")
 
+    def test_steam_markers_reject_damaged_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            self.assertTrue(core.is_steam_install(root / "steamapps" / "common" / "Psychonauts"))
+            game = root / "game"
+            game.mkdir()
+            for marker in ("steam_api.dll", "libsteam_api.so", "steam_appid.txt"):
+                with self.subTest(marker=marker):
+                    path = game / marker
+                    path.write_bytes(b"steam")
+                    self.assertTrue(core.is_steam_install(game))
+                    path.unlink()
+            self.assertFalse(core.is_steam_install(game))
+
     def test_is_official_patch_104(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             patch_exe = Path(tmp).resolve() / "Psychonauts-v104-comprehensive.exe"
@@ -175,6 +189,11 @@ class TestPcCdSupport(unittest.TestCase):
             with patch.object(core, "detect_windows_exe_variant", return_value="gog_modern"):
                 with self.assertRaisesRegex(ValueError, "verified PC CD"):
                     pc_cd.restore_unpatched_backup(game_dir, backup_dir, allow_damaged=True)
+            (game_dir / "steam_appid.txt").write_text("test", encoding="utf-8")
+            with patch.object(core, "detect_windows_exe_variant", return_value=""):
+                with self.assertRaisesRegex(ValueError, "verified PC CD"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir, allow_damaged=True)
+            (game_dir / "steam_appid.txt").unlink()
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
 
             outside = root / "outside.txt"

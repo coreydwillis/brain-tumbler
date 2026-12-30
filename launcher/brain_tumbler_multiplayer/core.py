@@ -666,20 +666,23 @@ def is_official_patch_104(path: Path) -> bool:
     return path.is_file() and _sha256_file(path) == OFFICIAL_PATCH_104_SHA256
 
 
+def is_steam_install(game_dir: Path) -> bool:
+    """Detect Steam markers even when the game executable is missing."""
+    return (
+        "steamapps" in str(game_dir).lower()
+        or (game_dir / "steam_api.dll").is_file()
+        or (game_dir / "libsteam_api.so").is_file()
+        or (game_dir / "steam_appid.txt").is_file()
+    )
+
+
 def detect_install_edition(game_dir: Path) -> str:
     """Identifies whether a detected Psychonauts directory is GOG, Native Steam, Proton Steam, or 2005 PC CD."""
     has_linux = (game_dir / "Psychonauts").is_file()
     has_win = (game_dir / "Psychonauts.exe").is_file()
     if not has_linux and not has_win:
         return ""
-    low = str(game_dir).lower()
-    is_steam = (
-        "steamapps" in low
-        or (game_dir / "steam_api.dll").is_file()
-        or (game_dir / "libsteam_api.so").is_file()
-        or (game_dir / "steam_appid.txt").is_file()
-    )
-    if is_steam:
+    if is_steam_install(game_dir):
         return "Steam Ready" if has_linux else "Steam (Proton)"
     if has_win and not has_linux:
         variant = detect_windows_exe_variant(game_dir)

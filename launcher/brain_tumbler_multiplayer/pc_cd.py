@@ -260,8 +260,7 @@ def restore_unpatched_backup(game_dir: Path, backup_dir: Path, *, allow_damaged:
         raise ValueError("Backup manifest has an unexpected executable hash.")
     variant = core.detect_windows_exe_variant(game_dir)
     if variant not in ("cd_104", "cd_unpatched"):
-        if (not allow_damaged or variant
-                or _find_case_insensitive(game_dir, "steam_api.dll") is not None
+        if (not allow_damaged or variant or core.is_steam_install(game_dir)
                 or _find_case_insensitive(game_dir, "WorkResource/Scripts/packfile/common.lpf") is None):
             raise ValueError("Restore requires a verified PC CD installation or an explicitly selected damaged install.")
 
