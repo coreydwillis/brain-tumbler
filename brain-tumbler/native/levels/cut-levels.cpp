@@ -1152,7 +1152,6 @@ private:
 };
 
 void remove_added(const fs::path &folder) {
-    Stage stage(folder); /* keeps a conversion from adding files meanwhile */
     for (const std::string &name : added_files(folder)) fs::remove(folder / name);
     fs::remove(folder / LIST_NAME);
 }
@@ -1268,7 +1267,9 @@ int run(const std::vector<fs::path> &args) {
         else if (command == "add" && args.size() == 3) add(args[1], args[2]);
         else if (command == "list" && args.size() == 2) { list(args[1]); prototype::list(args[1]); }
         else if (command == "remove" && args.size() == 2) {
-            remove_added(pack_folder(args[1]));
+            const fs::path folder = pack_folder(args[1]);
+            Stage stage(folder); /* hold the conversion lock through both removals */
+            remove_added(folder);
             prototype::remove_all(args[1]);
         }
         else if (command == "prototype-scan" && args.size() == 2) prototype::scan(args[1]);

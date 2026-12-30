@@ -248,12 +248,12 @@ void add(const fs::path &image, const fs::path &game, const std::string &alias) 
     if (!find_file(folder, alias + ".ppf").empty() || !find_file(folder, alias + ".apf").empty() ||
         fs::symlink_status(m).type() != fs::file_type::not_found)
         throw Error("prototype files appeared during conversion");
-    /* Publish the ownership record first. Only remove files we successfully moved. */
+    /* Hard links publish complete files without replacing existing destinations. */
     bool moved_manifest = false, moved_ppf = false, moved_apf = false;
     try {
-        fs::rename(stage / "prototype.txt", m); moved_manifest = true;
-        fs::rename(stage / "prototype.ppf", p); moved_ppf = true;
-        fs::rename(stage / "prototype.apf", a); moved_apf = true;
+        fs::create_hard_link(stage / "prototype.txt", m); moved_manifest = true;
+        fs::create_hard_link(stage / "prototype.ppf", p); moved_ppf = true;
+        fs::create_hard_link(stage / "prototype.apf", a); moved_apf = true;
     } catch (...) {
         std::error_code ignored;
         if (moved_ppf) fs::remove(p, ignored);
@@ -287,9 +287,9 @@ void remove(const fs::path &game, const std::string &alias) {
     fs::remove(folder / manifest_name(name));
 }
 
+/* Caller holds the conversion lock. */
 void remove_all(const fs::path &game) {
     fs::path folder = pack_folder(game);
-    Stage stage(folder);
     std::vector<std::string> aliases;
     for (const auto &entry : fs::directory_iterator(folder)) {
         std::string name = entry.path().filename().u8string();
