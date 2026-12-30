@@ -255,10 +255,8 @@ local result
 if counted then
 result = original(e, hits, a, b, c)
 else
-local total = hits
-if total > 5 then total = 5 end
 result = original(e, amount, a, b, c)
-for i = 2, total do
+for i = 2, hits do
 original(e, amount, a, b, c)
 end
 end
@@ -475,10 +473,10 @@ PsyCoopTweakRestore(e)
 end
 elseif kind == "global.props.deathplane" then
 if on and not e.PsyCoopTweakOld then
-)lua"
-R"lua(PsyCoopTweakDeathPlane(e)
+PsyCoopTweakDeathPlane(e)
 elseif not on then
-PsyCoopTweakRestore(e)
+)lua"
+R"lua(PsyCoopTweakRestore(e)
 end
 elseif kind == "mc.characters.evildad" then
 local attacks = e.tPhase2Attacks

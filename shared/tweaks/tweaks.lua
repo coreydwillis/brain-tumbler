@@ -291,10 +291,8 @@ function PsyLauncherHitEnemy(e, name, amount, a, b, c)
   if counted then
     result = original(e, hits, a, b, c)
   else
-    local total = hits
-    if total > 5 then total = 5 end
     result = original(e, amount, a, b, c)
-    for i = 2, total do
+    for i = 2, hits do
       original(e, amount, a, b, c)
     end
   end
