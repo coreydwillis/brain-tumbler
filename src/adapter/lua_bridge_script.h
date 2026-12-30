@@ -9736,6 +9736,8 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if not zone then return end
         zone.ttl = __psycoop_countdown(zone.ttl)
         if zone.ttl <= 0 then __psycoop_clear_br_zone() return end
+        -- The boundary can still be shown if the sphere cannot be spawned.
+        if __psycoop_show_ring then __psycoop_show_ring(zone.x, zone.y, zone.z, zone.r, 5) end
         if not SetScale or not SetPosition or (__psycoop_level_age or 0) < 30 then return end
         local ent = __psycoop_br_zone_ent
         if not ent or (IsDead and IsDead(ent) == 1) then
@@ -9760,8 +9762,6 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         end
         SetPosition(ent, zone.x, zone.y, zone.z)
         __psycoop_set_ent_visible(ent, 1)
-        -- The ground boundary is visible from either side of the translucent sphere.
-        if __psycoop_show_ring then __psycoop_show_ring(zone.x, zone.y, zone.z, zone.r, 5) end
     end
 
     -- y is the height that eliminates players. hot is 1 while it can, and 0 between waves.
@@ -9922,7 +9922,10 @@ constexpr const char* kSharedLuaHelperChunkRing = R"lua(
     function __psycoop_show_ring(x, y, z, r, state)
         if not (r > 40 and (r < 5000 or (state == 5 and r <= 6000))) then return end
         local ring = __psycoop_ring
-        if not ring or ring.x ~= x or ring.y ~= y or ring.z ~= z or ring.r ~= r then
+        if ring and ring.state == 5 and state == 5 then
+            -- Keep the existing pieces while the zone shrinks. Each is moved in turn.
+            ring.x, ring.y, ring.z, ring.r = x, y, z, r
+        elseif not ring or ring.x ~= x or ring.y ~= y or ring.z ~= z or ring.r ~= r then
             ring = {x = x, y = y, z = z, r = r, paint = -1}
             __psycoop_ring = ring
             __psycoop_ring_placed = {}
@@ -10002,10 +10005,17 @@ constexpr const char* kSharedLuaHelperChunkRing = R"lua(
                 __psycoop_ring_tries = __psycoop_ring_tries + 1
                 ent = __psycoop_make_ring_piece(i)
                 __psycoop_ring_ents[i] = ent
+                if ent then __psycoop_set_ent_visible(ent, 0) end
                 ring.paint = -1
             end
             local at = __psycoop_ring_placed[i]
-            if ent and not at then
+            local place = not at
+            if ring.state == 5 then
+                local cursor = ring.cursor or 1
+                place = i >= cursor and i < cursor + 4 and
+                    (not at or at.r ~= ring.r or at.cx ~= ring.x or at.cy ~= ring.y or at.cz ~= ring.z)
+            end
+            if ent and place then
                 -- The outer edge is where the scoring area ends
                 local turn = 360 * (i - 1) / count
                 local radius = ring.r - 8
@@ -10025,14 +10035,19 @@ constexpr const char* kSharedLuaHelperChunkRing = R"lua(
                     SetScale(ent, size[1] * length, size[2], size[3])
                 end
                 local y = __psycoop_ring_floor(x, z, near)
-                at = {y = y or near, on = y and 1 or 0}
+                at = {y = y or near, on = y and 1 or 0, r = ring.r, cx = ring.x, cy = ring.y, cz = ring.z}
                 __psycoop_ring_placed[i] = at
+                ring.paint = -1
                 SetPosition(ent, x, at.y + 4, z)
                 if SetOrientation then SetOrientation(ent, 0, turn, 0) end
                 __psycoop_set_ent_visible(ent, at.on)
             end
             if at then near = at.y end
             i = i + 1
+        end
+        if ring.state == 5 then
+            ring.cursor = (ring.cursor or 1) + 4
+            if ring.cursor > count then ring.cursor = 1 end
         end
         -- Free: gold that glows slowly. Held: steady, in the team's color with teams. Shared: blinks white.
         local now = __psycoop_fx_now()
