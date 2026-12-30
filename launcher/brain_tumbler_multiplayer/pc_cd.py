@@ -99,6 +99,25 @@ def _find_case_insensitive(base: Path, rel: str) -> Path | None:
     return cur
 
 
+def _case_insensitive_child(root: Path, rel: str) -> Path:
+    """Resolve existing spelling for a destination, including missing files."""
+    _safe_child(root, rel)
+    cur = root
+    for part in Path(rel).parts:
+        if cur.exists():
+            if not cur.is_dir():
+                raise ValueError(f"Expected a directory: {cur}")
+            matches = [p for p in cur.iterdir() if p.name.casefold() == part.casefold()]
+            if len(matches) > 1:
+                raise ValueError(f"Ambiguous path component {part} in {cur}")
+            cur = matches[0] if matches else cur / part
+        else:
+            cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"Refusing to follow symlink component: {cur}")
+    return _safe_child(root, str(cur.relative_to(root)))
+
+
 def backup_for_patch_104(
     game_dir: Path,
     patch_installer: Path,
@@ -154,21 +173,35 @@ def backup_for_patch_104(
 
 def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
     """Verify backup manifest hashes and restore backed-up files into game_dir."""
-    manifest_path = backup_dir / "manifest.json"
+    if not game_dir.is_dir():
+        raise FileNotFoundError(f"Missing game directory: {game_dir}")
+    if game_dir.resolve() == backup_dir.resolve():
+        raise ValueError("Game and backup directories must differ.")
+    manifest_path = _safe_child(backup_dir, "manifest.json")
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing backup manifest: {manifest_path}")
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid backup manifest.")
+    if (data.get("source_exe_sha256") != core.PC_CD_UNPATCHED_EXE_SHA256
+            or data.get("patch_installer_sha256") != core.OFFICIAL_PATCH_104_SHA256):
+        raise ValueError("Backup manifest does not identify the verified PC CD and patch.")
     files = data.get("files")
-    if not isinstance(files, dict) or not files:
-        raise ValueError("Backup manifest contains no files.")
+    if not isinstance(files, dict) or set(files) != set(PATCH_104_FILES):
+        raise ValueError("Backup manifest must contain exactly the patch 1.04 file set.")
+    if files["Psychonauts.exe"] != core.PC_CD_UNPATCHED_EXE_SHA256:
+        raise ValueError("Backup manifest has an unexpected executable hash.")
 
     # Verify every file before modifying game_dir.
     verified: list[tuple[str, Path, Path]] = []
     for rel, expected_sha in files.items():
-        if not isinstance(rel, str) or not isinstance(expected_sha, str):
+        if (not isinstance(expected_sha, str) or len(expected_sha) != 64
+                or any(c not in "0123456789abcdef" for c in expected_sha)):
             raise ValueError("Invalid entry in backup manifest.")
         src = _safe_child(backup_dir, rel)
-        dst = _safe_child(game_dir, rel)
+        dst = _case_insensitive_child(game_dir, rel)
+        if dst.exists() and not dst.is_file():
+            raise ValueError(f"Restore destination is not a file: {dst}")
         if not src.is_file():
             raise FileNotFoundError(f"Backed-up file missing: {src}")
         if core._sha256_file(src) != expected_sha:

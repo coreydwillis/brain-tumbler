@@ -69,6 +69,10 @@ class TestPcCdSupport(unittest.TestCase):
         self.assertEqual(len(set(pc_cd.PATCH_104_FILES)), 38)
 
     def test_backup_and_restore_round_trip(self) -> None:
+        exe_hash = hashlib.sha256(b"orig:Psychonauts.exe").hexdigest()
+        patcher = patch.object(core, "PC_CD_UNPATCHED_EXE_SHA256", exe_hash)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             game_dir = root / "game"
@@ -105,6 +109,39 @@ class TestPcCdSupport(unittest.TestCase):
             self.assertEqual(len(restored), 38)
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
             self.assertEqual(readme.read_bytes(), b"orig:ReadMe.txt")
+
+    def test_restore_preserves_existing_path_spelling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "workresource" / "fonts").mkdir(parents=True)
+            result = pc_cd._case_insensitive_child(root, "WorkResource/Fonts/new.dff")
+            self.assertEqual(result.relative_to(root.resolve()).parts, ("workresource", "fonts", "new.dff"))
+
+    def test_restore_rejects_invalid_manifest_before_writing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game, backup = root / "game", root / "backup"
+            game.mkdir()
+            backup.mkdir()
+            target = game / "Psychonauts.exe"
+            target.write_bytes(b"current")
+            manifest = {
+                "source_exe_sha256": core.PC_CD_UNPATCHED_EXE_SHA256,
+                "patch_installer_sha256": core.OFFICIAL_PATCH_104_SHA256,
+                "files": dict.fromkeys(pc_cd.PATCH_104_FILES, "0" * 64),
+            }
+            manifest["files"]["Psychonauts.exe"] = core.PC_CD_UNPATCHED_EXE_SHA256
+            manifest["files"]["../outside.txt"] = "0" * 64
+            (backup / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exactly"):
+                pc_cd.restore_unpatched_backup(game, backup)
+            self.assertEqual(target.read_bytes(), b"current")
+            del manifest["files"]["../outside.txt"]
+            manifest["source_exe_sha256"] = "0" * 64
+            (backup / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "identify"):
+                pc_cd.restore_unpatched_backup(game, backup)
+            self.assertEqual(target.read_bytes(), b"current")
 
     def test_backup_rejects_missing_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -88,6 +88,8 @@ PYTHONPATH=launcher python3 -m brain_tumbler_multiplayer.pc_cd restore "<CD game
 
 On Windows PowerShell, set `$env:PYTHONPATH = "launcher"` first and run `python -m brain_tumbler_multiplayer.pc_cd ...`.
 
+Restore checks the recorded CD and patch identifiers, the exact list of 38 files, and each backup file's SHA-256 before writing. It preserves the spelling of existing destination paths and rejects ambiguous paths and symlinks. Keep the backup and its manifest together.
+
 If you want the original CD-only Majesco opening logo (`MajescoLogo.bik`) on another owned install:
 
 ```sh
