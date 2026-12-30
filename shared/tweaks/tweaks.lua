@@ -981,6 +981,16 @@ function PsyLauncherStartCamera()
   menu.PsyLauncherCameraReady = 1
 end
 
+function PsyLauncherGrantHolidayDinner()
+  if not PsyLauncherOn("grant_holiday_dinner") or PsyLauncherHolidayDinnerGranted then
+    return
+  end
+  if UnlockAchievement then
+    PsyLauncherHolidayDinnerGranted = 1
+    UnlockAchievement("ACH_HOLIDAY_DINNER")
+  end
+end
+
 function PsyLauncherRun()
   if not Global or not Global.player or not Global.levelScript then
     return
@@ -989,6 +999,7 @@ function PsyLauncherRun()
   PsyLauncherAmbient()
   PsyLauncherCameraShake()
   PsyLauncherStartCamera()
+  PsyLauncherGrantHolidayDinner()
   PsyLauncherPlayer(Global.player)
   PsyLauncherBody(Global.player, Global.levelScript)
   if PsyLauncherOn("unlock_powers") then

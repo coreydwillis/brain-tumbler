@@ -99,6 +99,7 @@ struct GameplayData: Equatable {
 
     var hostile_camp_animals: Bool = true
     var protect_animals: Bool = false
+    var grant_holiday_dinner: Bool = false
     var enemies_attack: Bool = true
     var enemy_health: Int = 100
     var enemy_speed: Int = 100
@@ -124,6 +125,7 @@ struct GameplayData: Equatable {
             ("shared_brain", !UserDefaults.standard.bool(forKey: "standardBrain")),
             ("peaceful_predators", !hostile_camp_animals),
             ("protect_animals", protect_animals),
+            ("grant_holiday_dinner", grant_holiday_dinner),
             ("peaceful_enemies", !enemies_attack),
             ("one_hit_ko", one_hit_ko),
             ("original_meat_circus", original_meat_circus),
@@ -1250,6 +1252,7 @@ enum MacLauncherCore {
             if let g = json["gameplay"] as? [String: Any] {
                 if let v = g["hostile_camp_animals"] as? Bool { gameplay.hostile_camp_animals = v }
                 if let v = g["protect_animals"] as? Bool { gameplay.protect_animals = v }
+                if let v = g["grant_holiday_dinner"] as? Bool { gameplay.grant_holiday_dinner = v }
                 if let v = g["enemies_attack"] as? Bool { gameplay.enemies_attack = v }
                 if let v = g["one_hit_ko"] as? Bool { gameplay.one_hit_ko = v }
                 if let v = g["original_meat_circus"] as? Bool { gameplay.original_meat_circus = v }
@@ -1387,6 +1390,7 @@ enum MacLauncherCore {
             "gameplay": [
                 "hostile_camp_animals": gameplay.hostile_camp_animals,
                 "protect_animals": gameplay.protect_animals,
+                "grant_holiday_dinner": gameplay.grant_holiday_dinner,
                 "enemies_attack": gameplay.enemies_attack,
                 "one_hit_ko": gameplay.one_hit_ko,
                 "original_meat_circus": gameplay.original_meat_circus,
@@ -3157,8 +3161,11 @@ struct ContentView: View {
                        set: { gameplay.hostile_camp_animals = !$0 }
                    ))
             toggle("Protect Harmless Animals",
-                   "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Leave off for the Holiday Dinner achievement.",
+                   "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Use the toggle below for Holiday Dinner.",
                    isOn: $gameplay.protect_animals)
+            toggle("Grant Holiday Dinner Achievement",
+                   "Unlocks the Holiday Dinner achievement (ACH_HOLIDAY_DINNER) on Steam without hurting animals.",
+                   isOn: $gameplay.grant_holiday_dinner)
         } header: {
             Text("Animals")
         } footer: {

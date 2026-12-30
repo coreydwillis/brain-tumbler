@@ -179,6 +179,15 @@ class TestTweaksReachTheGame(unittest.TestCase):
                 sync_windows_d3d9_proxy(game, EnhancedGraphicsSettings())
             self.assertEqual(list(game.iterdir()), [])
 
+    def test_grant_holiday_dinner(self) -> None:
+        self.assertFalse(GameplaySettings().grant_holiday_dinner)
+        self.assertNotIn("grant_holiday_dinner", build_tweak_list(GameplaySettings(), ModernizationFixes()))
+        enabled = GameplaySettings.from_dict({"grant_holiday_dinner": True})
+        self.assertTrue(enabled.grant_holiday_dinner)
+        self.assertIn("grant_holiday_dinner", build_tweak_list(enabled, ModernizationFixes()))
+        script = Path(__file__).resolve().parents[2] / "shared" / "tweaks" / "tweaks.lua"
+        self.assertIn('UnlockAchievement("ACH_HOLIDAY_DINNER")', script.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

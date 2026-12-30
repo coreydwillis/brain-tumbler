@@ -56,6 +56,7 @@ namespace BrainTumbler
         public bool StandardBrain;
         public bool HostileCampAnimals = true;
         public bool ProtectAnimals = false;
+        public bool GrantHolidayDinner = false;
         public bool EnemiesAttack = true;
         public int EnemyHealth = 100;
         public int EnemySpeed = 100;
@@ -82,6 +83,7 @@ namespace BrainTumbler
             else on.Add("shared_brain");
             if (!HostileCampAnimals) on.Add("peaceful_predators");
             if (ProtectAnimals) on.Add("protect_animals");
+            if (GrantHolidayDinner) on.Add("grant_holiday_dinner");
             if (!EnemiesAttack) on.Add("peaceful_enemies");
             if (OneHitKo) on.Add("one_hit_ko");
             if (OriginalMeatCircus) on.Add("original_meat_circus");
@@ -1457,6 +1459,7 @@ namespace BrainTumbler
                             gameplay.StandardBrain = MiniJson.Bool(g, "standard_brain", false);
                             gameplay.HostileCampAnimals = MiniJson.Bool(g, "hostile_camp_animals", gameplay.HostileCampAnimals);
                             gameplay.ProtectAnimals = MiniJson.Bool(g, "protect_animals", gameplay.ProtectAnimals);
+                            gameplay.GrantHolidayDinner = MiniJson.Bool(g, "grant_holiday_dinner", gameplay.GrantHolidayDinner);
                             gameplay.EnemiesAttack = MiniJson.Bool(g, "enemies_attack", gameplay.EnemiesAttack);
                             gameplay.OneHitKo = MiniJson.Bool(g, "one_hit_ko", gameplay.OneHitKo);
                             gameplay.OriginalMeatCircus = MiniJson.Bool(g, "original_meat_circus", gameplay.OriginalMeatCircus);
@@ -1629,6 +1632,7 @@ namespace BrainTumbler
                         { "standard_brain", gameplay.StandardBrain },
                         { "hostile_camp_animals", gameplay.HostileCampAnimals },
                         { "protect_animals", gameplay.ProtectAnimals },
+                        { "grant_holiday_dinner", gameplay.GrantHolidayDinner },
                         { "enemies_attack", gameplay.EnemiesAttack },
                         { "one_hit_ko", gameplay.OneHitKo },
                         { "original_meat_circus", gameplay.OriginalMeatCircus },

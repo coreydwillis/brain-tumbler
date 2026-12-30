@@ -86,7 +86,7 @@ namespace BrainTumbler
         readonly Dictionary<string, FluentCombo> gpCombos = new Dictionary<string, FluentCombo>(StringComparer.OrdinalIgnoreCase);
 
         // Gameplay
-        ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgNarrativeCombat, tgDisableCameraShake, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
+        ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgGrantHolidayDinner, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgNarrativeCombat, tgDisableCameraShake, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
         FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
@@ -1020,7 +1020,8 @@ namespace BrainTumbler
             y = AddToggleRow(page, y, "Standard Brain", "Original start menu without multiplayer or the museum", out tgStandardBrain);
             y = AddHeading(page, "Animals", y);
             y = AddToggleRow(page, y, "Friendly Animals at Camp", "Bears and cougars leave Raz alone, and he can't hurt them", out tgHostileAnimals);
-            y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Leave off for the Holiday Dinner achievement", out tgProtectAnimals);
+            y = AddToggleRow(page, y, "Protect Harmless Animals", "Raz can't attack them, as in Psychonauts 2. Use the toggle below for Holiday Dinner", out tgProtectAnimals);
+            y = AddToggleRow(page, y, "Grant Holiday Dinner Achievement", "Unlocks Holiday Dinner (ACH_HOLIDAY_DINNER) on Steam without hurting animals", out tgGrantHolidayDinner);
 
             y += 8;
             y = AddHeading(page, "Difficulty", y);
@@ -1247,6 +1248,7 @@ namespace BrainTumbler
             tgStandardBrain.Checked = st.Gameplay.StandardBrain;
             tgHostileAnimals.Checked = !st.Gameplay.HostileCampAnimals;
             tgProtectAnimals.Checked = st.Gameplay.ProtectAnimals;
+            tgGrantHolidayDinner.Checked = st.Gameplay.GrantHolidayDinner;
             tgEnemiesAttack.Checked = st.Gameplay.EnemiesAttack;
             tgOneHitKo.Checked = st.Gameplay.OneHitKo;
             tgMeatCircus.Checked = st.Gameplay.OriginalMeatCircus;
@@ -1317,6 +1319,7 @@ namespace BrainTumbler
                 StandardBrain = tgStandardBrain.Checked,
                 HostileCampAnimals = !tgHostileAnimals.Checked,
                 ProtectAnimals = tgProtectAnimals.Checked,
+                GrantHolidayDinner = tgGrantHolidayDinner.Checked,
                 EnemiesAttack = tgEnemiesAttack.Checked,
                 OneHitKo = tgOneHitKo.Checked,
                 OriginalMeatCircus = tgMeatCircus.Checked,
@@ -1581,6 +1584,7 @@ namespace BrainTumbler
             tgStandardBrain.Checked = false;
             tgHostileAnimals.Checked = false;
             tgProtectAnimals.Checked = false;
+            tgGrantHolidayDinner.Checked = false;
             tgEnemiesAttack.Checked = true;
             tgOneHitKo.Checked = false;
             tgMeatCircus.Checked = false;
