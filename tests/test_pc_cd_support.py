@@ -2,8 +2,10 @@
 import hashlib
 import json
 from pathlib import Path
+import stat
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -74,7 +76,7 @@ class TestPcCdSupport(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             game_dir = root / "game"
             game_dir.mkdir()
             for rel in pc_cd.PATCH_104_FILES:
@@ -130,7 +132,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_restore_rejects_symlinked_roots(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             game, backup = root / "game", root / "backup"
             game.mkdir()
             backup.mkdir()
@@ -140,13 +142,22 @@ class TestPcCdSupport(unittest.TestCase):
                 backup_link.symlink_to(backup, target_is_directory=True)
             except OSError as exc:
                 self.skipTest(f"Directory symlinks unavailable: {exc}")
-            for game_path, backup_path in ((game_link, backup), (game, backup_link)):
-                with self.assertRaisesRegex(ValueError, "symlinks"):
+            for game_path, backup_path in ((game_link, backup), (game, backup_link),
+                                           (game_link / "nested", backup), (game, backup_link / "nested")):
+                with self.assertRaisesRegex(ValueError, "symlink or reparse"):
                     pc_cd.restore_unpatched_backup(game_path, backup_path)
+
+    @unittest.skipUnless(hasattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT"), "No reparse attribute")
+    def test_reparse_point_is_rejected(self) -> None:
+        info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+        with patch.object(Path, "lstat", return_value=info):
+            self.assertTrue(pc_cd._is_link_or_reparse(Path("junction")))
+            with self.assertRaisesRegex(ValueError, "reparse"):
+                pc_cd._safe_child(Path("game"), "WorkResource/file")
 
     def test_restore_rejects_invalid_manifest_before_writing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             game, backup = root / "game", root / "backup"
             game.mkdir()
             backup.mkdir()

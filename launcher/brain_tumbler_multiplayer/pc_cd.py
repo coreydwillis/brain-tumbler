@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import stat
 from pathlib import Path
 
 from . import core
@@ -58,6 +59,24 @@ PATCH_104_FILES: tuple[str, ...] = (
 )
 
 
+def _is_link_or_reparse(path: Path) -> bool:
+    """Detect links and Windows reparse points, including directory junctions."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return (stat.S_ISLNK(info.st_mode)
+            or bool(getattr(info, "st_file_attributes", 0)
+                    & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)))
+
+
+def _reject_link_components(path: Path) -> None:
+    absolute = path.absolute()
+    for component in (*reversed(absolute.parents), absolute):
+        if _is_link_or_reparse(component):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {component}")
+
+
 def _safe_child(root: Path, rel: str) -> Path:
     """Resolve rel inside root and reject absolute, escaping, or symlinked paths."""
     rel_path = Path(rel)
@@ -71,8 +90,8 @@ def _safe_child(root: Path, rel: str) -> Path:
         if part == "..":
             raise ValueError(f"Path escapes target directory: {rel}")
         cur = cur / part
-        if cur.is_symlink():
-            raise ValueError(f"Refusing to follow symlink component: {cur}")
+        if _is_link_or_reparse(cur):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {cur}")
     candidate = cur.resolve()
     if resolved_root not in candidate.parents:
         raise ValueError(f"Path escapes target directory: {rel}")
@@ -84,13 +103,13 @@ def _find_case_insensitive(base: Path, rel: str) -> Path | None:
     resolved_base = base.resolve()
     cur = base
     for part in Path(rel).parts:
-        if not cur.is_dir() or cur.is_symlink():
+        if not cur.is_dir() or _is_link_or_reparse(cur):
             return None
         match = next((p for p in cur.iterdir() if p.name.lower() == part.lower()), None)
         if match is None:
             return None
-        if match.is_symlink():
-            raise ValueError(f"Refusing to follow symlink component: {match}")
+        if _is_link_or_reparse(match):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {match}")
         cur = match
     if not cur.is_file():
         return None
@@ -113,8 +132,8 @@ def _case_insensitive_child(root: Path, rel: str) -> Path:
             cur = matches[0] if matches else cur / part
         else:
             cur = cur / part
-        if cur.is_symlink():
-            raise ValueError(f"Refusing to follow symlink component: {cur}")
+        if _is_link_or_reparse(cur):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {cur}")
     return _safe_child(root, str(cur.relative_to(root)))
 
 
@@ -173,8 +192,8 @@ def backup_for_patch_104(
 
 def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
     """Verify backup manifest hashes and restore backed-up files into game_dir."""
-    if game_dir.is_symlink() or backup_dir.is_symlink():
-        raise ValueError("Game and backup directories must not be symlinks.")
+    _reject_link_components(game_dir)
+    _reject_link_components(backup_dir)
     if not game_dir.is_dir():
         raise FileNotFoundError(f"Missing game directory: {game_dir}")
     if game_dir.resolve() == backup_dir.resolve():
