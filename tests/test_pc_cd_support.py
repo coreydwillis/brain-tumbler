@@ -113,6 +113,8 @@ class TestPcCdSupport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             self.assertTrue(core.is_steam_install(root / "steamapps" / "common" / "Psychonauts"))
+            self.assertTrue(core.is_steam_install(root / "SteamApps" / "common" / "Psychonauts"))
+            self.assertFalse(core.is_steam_install(root / "steamapps-backup" / "Psychonauts"))
             game = root / "game"
             game.mkdir()
             for marker in ("steam_api.dll", "libsteam_api.so", "steam_appid.txt"):

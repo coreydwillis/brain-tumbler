@@ -669,7 +669,7 @@ def is_official_patch_104(path: Path) -> bool:
 def is_steam_install(game_dir: Path) -> bool:
     """Detect Steam markers even when the game executable is missing."""
     return (
-        "steamapps" in str(game_dir).lower()
+        any(part.casefold() == "steamapps" for part in game_dir.parts)
         or (game_dir / "steam_api.dll").is_file()
         or (game_dir / "libsteam_api.so").is_file()
         or (game_dir / "steam_appid.txt").is_file()
