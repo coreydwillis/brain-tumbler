@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -918,25 +919,50 @@ def is_flatpak() -> bool:
     return Path("/.flatpak-info").is_file()
 
 
+def is_steam_deck() -> bool:
+    """Detect Steam Deck for launches that bypass the graphical launcher."""
+    if not sys.platform.startswith("linux"):
+        return False
+    if os.environ.get("SteamDeck") == "1":
+        return True
+    try:
+        dmi = Path("/sys/class/dmi/id")
+        vendor = (dmi / "board_vendor").read_text(encoding="ascii", errors="ignore").strip().lower()
+        board = (dmi / "board_name").read_text(encoding="ascii", errors="ignore").strip().lower()
+        return vendor == "valve" and board in ("jupiter", "galileo")
+    except OSError:
+        return False
+
+
 def _read_display_settings(game_dir: Path | None = None) -> tuple[int, int, bool]:
     """Reads ScreenWidth/ScreenHeight/FullScreen from Psychonauts DisplaySettings.ini."""
-    candidates = [Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"]
-    if game_dir:
-        candidates.append(game_dir / "DisplaySettings.ini")
-    width, height, fullscreen = 1280, 720, False
+    override = os.environ.get("PSYCHONAUTS_INI_PATH")
+    if override:
+        candidates = [Path(override)]
+    else:
+        candidates = [Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"]
+        if game_dir:
+            candidates.append(game_dir / "DisplaySettings.ini")
+    width, height, fullscreen = 1280, 800 if is_steam_deck() else 720, False
     for ini in candidates:
         if ini.is_file():
             try:
-                for line in ini.read_text(encoding="utf-8", errors="ignore").splitlines():
+                lines = ini.read_text(encoding="utf-8", errors="ignore").splitlines()
+                for line in lines:
                     key, sep, val = line.partition("=")
                     if not sep:
                         continue
                     k = key.strip().lower()
                     v = val.strip().lower()
-                    if k == "screenwidth":
-                        width = max(640, int(v))
-                    elif k == "screenheight":
-                        height = max(480, int(v))
+                    if k in ("screenwidth", "screenheight"):
+                        try:
+                            number = int(v)
+                        except ValueError:
+                            continue
+                        if k == "screenwidth":
+                            width = max(640, min(7680, number))
+                        else:
+                            height = max(480, min(4320, number))
                     elif k == "fullscreen":
                         fullscreen = v in ("true", "1", "yes")
             except (OSError, ValueError):
