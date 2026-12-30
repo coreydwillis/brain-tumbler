@@ -936,9 +936,13 @@ def is_steam_deck() -> bool:
 
 def _read_display_settings(game_dir: Path | None = None) -> tuple[int, int, bool]:
     """Reads ScreenWidth/ScreenHeight/FullScreen from Psychonauts DisplaySettings.ini."""
-    candidates = [Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"]
-    if game_dir:
-        candidates.append(game_dir / "DisplaySettings.ini")
+    override = os.environ.get("PSYCHONAUTS_INI_PATH")
+    if override:
+        candidates = [Path(override)]
+    else:
+        candidates = [Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini"]
+        if game_dir:
+            candidates.append(game_dir / "DisplaySettings.ini")
     width, height, fullscreen = 1280, 800 if is_steam_deck() else 720, False
     for ini in candidates:
         if ini.is_file():
