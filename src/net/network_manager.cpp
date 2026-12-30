@@ -1985,6 +1985,7 @@ void CoopNetworkManager::stop() {
     mode_story_saved_ = false;
     mode_transfer_active_ = mode_transfer_ready_ = mode_transfer_has_progress_ = false;
     mode_transfer_progress_ = {};
+    mode_story_transfer_supported_ = false;
     mode_coop_progress_ = {};
     mode_coop_all_powers_ = false;
     mode_coop_all_items_ = false;
@@ -2368,7 +2369,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         if (mode && std::holds_alternative<std::string>(*mode)) {
             const std::string& name = std::get<std::string>(*mode);
             const bool coop = name.empty() || name == "coop";
-            const bool supports_transfer = session_.global_sync_table().get("modeStoryTransfer").has_value();
+            const bool supports_transfer = mode_story_transfer_supported_ && channels_[0].active() &&
+                session_.global_sync_table().get("modeStoryTransfer").has_value();
             const bool waiting_for_transfer = role_ == NetworkRole::Client && coop &&
                 mode_level_transition_.needs_change(true) && supports_transfer && !mode_transfer_ready_;
             const bool playable = !waiting_for_transfer && (dedicated_server() ||
@@ -5154,7 +5156,7 @@ void CoopNetworkManager::send_handshake_hello() {
     const bool challenged = !host_challenge_.empty();
     w.write_string(challenged ? join_proof("password", host_challenge_, password_hash_) : std::string());
     w.write_u32(local_client_nonce_);
-    w.write_u8(kNetFeatureChannel);
+    w.write_u8(kNetFeatureChannel | kNetFeatureModeStoryTransfer);
     w.write_u16(kProtocolVersion);   // older hosts ignore this
     w.write_string(challenged ? host_challenge_ : std::string());
     w.write_string(challenged ? join_proof("seat", host_challenge_, my_seat_token_) : std::string());
@@ -5690,7 +5692,8 @@ void CoopNetworkManager::send_mode_story_snapshot() {
     flush_dirty_sync_tables();
 
     for (std::uint8_t peer = 1; peer < kMaxPlayers; ++peer) {
-        if (!session_.network_players()[peer].connected) continue;
+        if (!session_.network_players()[peer].connected || !channels_[peer].active() ||
+            !peer_mode_story_transfer_[peer]) continue;
         PacketWriter w;
         w.write_header(PacketHeader{0x5043, kPacketFormat, PacketType::SavedDelta, 0, 0});
         w.write_saved(saved_);
@@ -5807,6 +5810,7 @@ void CoopNetworkManager::rejoin_host(EngineAdapter& adapter, double unsure_since
     mode_story_saved_ = false;
     mode_transfer_active_ = mode_transfer_ready_ = mode_transfer_has_progress_ = false;
     mode_transfer_progress_ = {};
+    mode_story_transfer_supported_ = false;
     mode_story_snapshot_.clear();
     mode_entity_snapshot_.clear();
     mode_world_snapshot_.clear();
@@ -6825,6 +6829,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                 log_names().add_player(players[assigned].display_name);
                 log_names().add_player(safe_name);
                 channels_[assigned].reset((features & kNetFeatureChannel) ? client_nonce : 0);
+                peer_mode_story_transfer_[assigned] = channels_[assigned].active() &&
+                    (features & kNetFeatureModeStoryTransfer);
                 legacy_pending_[assigned].clear();
                 legacy_overflow_[assigned] = false;
             }
@@ -6865,7 +6871,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     w.write_string(p.level_code);
                 }
                 w.write_u32(peer_client_nonces_[target]);
-                w.write_u8(channels_[target].active() ? kNetFeatureChannel : std::uint8_t{0});
+                const std::uint8_t target_features = channels_[target].active() ?
+                    static_cast<std::uint8_t>(kNetFeatureChannel | (peer_mode_story_transfer_[target] ? kNetFeatureModeStoryTransfer : 0)) : 0;
+                w.write_u8(target_features);
                 w.write_u16(kProtocolVersion);
                 w.write_string(seats_[target].token_reply);
                 w.finalize_header();
@@ -6950,6 +6958,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             if (!was_connected) {
                 const bool bundled = (features & kNetFeatureChannel) && target_nonce != 0 && target_nonce == local_client_nonce_;
                 channels_[0].reset(bundled ? local_client_nonce_ : 0);
+                mode_story_transfer_supported_ = bundled && (features & kNetFeatureModeStoryTransfer);
                 // Reset SyncTable/EntityStore revisions so reconnecting to a restarted Host works cleanly
                 session_.global_sync_table().clear();
                 for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
@@ -7433,8 +7442,8 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
 
             if (table_id == kGlobalSyncTableId) {
                 const bool changed = session_.global_sync_table().apply_remote(change);
-                if (changed && role_ == NetworkRole::Client && hdr.sender_global_index == 0 &&
-                    change.key == "modeStoryTransfer" && std::holds_alternative<std::int64_t>(change.value)) {
+                if (changed && role_ == NetworkRole::Client && mode_story_transfer_supported_ && channels_[0].active() &&
+                    hdr.sender_global_index == 0 && change.key == "modeStoryTransfer" && std::holds_alternative<std::int64_t>(change.value)) {
                     const auto generation = std::get<std::int64_t>(change.value);
                     if (generation > 0 && generation % 2 != 0) {
                         mode_transfer_active_ = true;

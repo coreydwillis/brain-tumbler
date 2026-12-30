@@ -195,6 +195,7 @@ void test_late_join_campaign_restore() {
     SavedProgression campaign;
     campaign.unlocked_powers = kPsiTelekinesis;
     host.net.publish_saved_progression(campaign);
+    REQUIRE(host.net.publish_collected_entity("CAMA", "CampaignOnly"));
     run({&host}, 30);
     host.game.simulate_same_level_load = true;
     host.net.set_gamemode("freeroam");
@@ -211,8 +212,45 @@ void test_late_join_campaign_restore() {
     run({&host, &late}, 150);
     REQUIRE((late.game.log == Log{"save bCampaign", "fresh", "load CAMA"}));
     REQUIRE(late.net.saved_progression().unlocked_powers == kPsiTelekinesis);
+    REQUIRE(late.net.entity_store().find("CAMA", hash_entity_name("CampaignOnly")));
     REQUIRE(!late.net.entity_store().find("CAMA", hash_entity_name("PartyOnly")));
     REQUIRE(!late.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bCampaign", "1", true}));
+}
+
+void test_rejoin_campaign_restore() {
+    Player host, guest;
+    host.game.level = guest.game.level = "CAMA";
+    guest.net.set_host_reconnect_timeout_sec(60.0f);
+    REQUIRE(host.net.start_host(0, "Raz"));
+    REQUIRE(guest.joins(host, "Lili"));
+    run({&host, &guest}, 120);
+    REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bCampaign", "1", true}));
+    SavedProgression campaign;
+    campaign.unlocked_powers = kPsiTelekinesis;
+    host.net.publish_saved_progression(campaign);
+    REQUIRE(host.net.publish_collected_entity("CAMA", "CampaignOnly"));
+    run({&host, &guest}, 80);
+    host.game.simulate_same_level_load = guest.game.simulate_same_level_load = true;
+    host.net.set_gamemode("freeroam");
+    host.net.set_unlock_all_powers(true);
+    run({&host, &guest}, 100);
+    REQUIRE(host.net.publish_collected_entity("CAMA", "PartyOnly"));
+
+    // Let each side detect the lost link, then allow the guest to reconnect.
+    run({&host}, 12, 1.0f);
+    run({&guest}, 5, 1.0f);
+    REQUIRE(guest.net.is_reconnecting_to_host());
+    for (int i = 0; i < 200 && !guest.net.is_connected(); ++i) run({&host, &guest}, 1);
+    run({&host, &guest}, 120);
+    REQUIRE(guest.net.is_connected());
+    guest.game.log.clear();
+    guest.game.applied_saved_vars.clear();
+    host.net.set_gamemode("coop");
+    run({&host, &guest}, 150);
+    REQUIRE((guest.game.log == Log{"save bCampaign", "fresh", "load CAMA"}));
+    REQUIRE(guest.net.saved_progression().unlocked_powers == kPsiTelekinesis);
+    REQUIRE(guest.net.entity_store().find("CAMA", hash_entity_name("CampaignOnly")));
+    REQUIRE(!guest.net.entity_store().find("CAMA", hash_entity_name("PartyOnly")));
 }
 
 void test_mode_map_reload_retry() {
@@ -1668,6 +1706,7 @@ int main() {
     test_open_doors_keep_the_story();
     test_mode_map_reload();
     test_late_join_campaign_restore();
+    test_rejoin_campaign_restore();
     test_mode_map_reload_retry();
     test_new_story();
     test_saved_story();

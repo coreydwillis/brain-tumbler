@@ -892,6 +892,8 @@ private:
 
     // Bundled, acknowledged delivery per peer (a client uses slot 0, its host).
     std::array<PeerChannel, kMaxPlayers> channels_{};
+    std::array<bool, kMaxPlayers> peer_mode_story_transfer_{};
+    bool mode_story_transfer_supported_ = false;
     std::array<std::deque<PeerChannel::Bytes>, kMaxPlayers> legacy_pending_{};
     std::array<bool, kMaxPlayers> legacy_overflow_{};
     float relay_send_tokens_ = 0.0f;
