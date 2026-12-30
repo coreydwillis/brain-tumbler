@@ -90,6 +90,24 @@ class EmoteAuditTests(unittest.TestCase):
         }.items():
             self.assertEqual(cues[key], expected)
 
+    def test_next_character_voice_matches(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        for key, expected in {
+            ("ford", "Wave"): "CAIY000FO@cavoice",
+            ("bobby", "Taunt"): "CAHE008BZ@cavoice",
+            ("benny", "Taunt"): "CAHE018BN@cavoice",
+            ("quentin", "Follow"): "CABZ066QU@cavoice",
+            ("elton", "Cheer"): "CAJR008EF@cavoice",
+            ("nils", "Taunt"): "CAQN002NI@cavoice",
+            ("crispin", "Wave"): "ASCD001CR@asvoice",
+            ("squirt", "Wave"): "MMAG000RS@mmvoice",
+            ("flower", "Dance"): "THSD068HF@thvoice",
+        }.items():
+            self.assertEqual(cues[key], expected)
+
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

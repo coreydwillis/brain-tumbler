@@ -1024,7 +1024,7 @@ class LauncherSecurityTests(unittest.TestCase):
         reg_text = (repo / "src" / "mods" / "character_registry.h").read_text(encoding="utf-8")
         bridge_text = (repo / "src" / "adapter" / "lua_bridge_script.h").read_text(encoding="utf-8")
         emote_text = (repo / "src" / "mods" / "emote_tables.h").read_text(encoding="utf-8")
-        self.assertIn("BBLI009BZ@bbvoice", emote_text)
+        self.assertIn("CAHE008BZ@cavoice", emote_text)
         self.assertIn("BBAP008RA@bbvoice", emote_text)
         self.assertIn("anims/bobby/a_taunt01.jan", emote_text)
         self.assertIn("anims/dartnew/rail_taunt_spineja_1.jan", emote_text)
