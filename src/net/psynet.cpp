@@ -135,6 +135,7 @@ struct PsyNet::State {
     hydro_kx_keypair host_key{};  // host only
     std::string pin;              // client: expected host fingerprint, may be empty
     std::string seen_fingerprint; // client: fingerprint of the key it accepted
+    std::string join_token;       // client: LIST_CHALLENGE token for relayed PSY2Q joins
     bool mismatch = false;
 
     State(UdpTransport& u, Endpoint ep, std::string room, bool server)
@@ -399,11 +400,21 @@ bool PsyNet::host_verified() const {
 
 bool PsyNet::pin_mismatch() const { return state && state->mismatch; }
 
+void PsyNet::set_join_token(const std::string& token) {
+    if (state && !state->host && !state->direct) state->join_token = token;
+}
+
 void PsyNet::request() {
     if (!state || state->host) return;
     auto& link = state->peers.begin()->second;
     // A direct host answers with as much as this at most, so the question is that long.
-    state->route(link,link.response.empty()?'Q':'R',link.response.empty() && state->direct ? Bytes(offerSize) : link.response);
+    // A relayed server expects the LIST_CHALLENGE token as the payload of Q.
+    Bytes payload = link.response;
+    if (payload.empty()) {
+        if (state->direct) payload = Bytes(offerSize);
+        else if (!state->join_token.empty()) payload.assign(state->join_token.begin(), state->join_token.end());
+    }
+    state->route(link, link.response.empty() ? 'Q' : 'R', payload);
 }
 
 void PsyNet::input(const Bytes& p, const Endpoint& from) {

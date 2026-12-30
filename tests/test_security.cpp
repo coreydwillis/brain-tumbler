@@ -3923,7 +3923,14 @@ int main() {
             host.tick(host_ad, 0.02f);
             ReceivedDatagram d;
             while (att_sock.poll_receive(d)) {
-                att_link.input(d.payload);
+                const std::string text(d.payload.begin(), d.payload.end());
+                const std::string prefix = "PSYRELAY1|LIST_CHALLENGE|";
+                if (text.rfind(prefix, 0) == 0) {
+                    att_link.set_join_token(text.substr(prefix.size()));
+                    att_link.request();
+                } else {
+                    att_link.input(d.payload);
+                }
             }
             att_link.tick();
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
