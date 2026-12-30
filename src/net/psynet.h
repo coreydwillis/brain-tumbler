@@ -36,6 +36,7 @@ public:
     static std::string read_token(const TokenKey& key, const std::string& reply);
     void reset();
     void request();
+    void set_join_token(const std::string& token);
     // `from` is only needed for direct links.
     void input(const std::vector<uint8_t>&, const Endpoint& from = {});
     Endpoint host_address() const;

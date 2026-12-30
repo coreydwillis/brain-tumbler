@@ -6126,11 +6126,16 @@ void CoopNetworkManager::handle_relay_control(const std::string& text, EngineAda
 #endif
             if (!may_list_publicly()) tell_not_listed(kNotOfficial, adapter);
         }
-    } else if (cmd == "LIST_CHALLENGE" && role_ == NetworkRole::Host && parts.size() == 3) {
+    } else if (cmd == "LIST_CHALLENGE" && parts.size() == 3) {
         const std::string& token = parts[2];
-        if (relay_proving_ && !token.empty() && token.size() <= 41 && token.find_first_not_of("0123456789-") == token.npos) {
-            relay_proving_ = false;
-            register_room(token);
+        if (!token.empty() && token.size() <= 41 && token.find_first_not_of("0123456789-") == token.npos) {
+            if (role_ == NetworkRole::Host && relay_proving_) {
+                relay_proving_ = false;
+                register_room(token);
+            } else if (role_ == NetworkRole::Client && !connected_) {
+                psynet_.set_join_token(token);
+                psynet_.request();
+            }
         }
     } else if (cmd == "SIGN_ROOM" && role_ == NetworkRole::Host && parts.size() >= 5 && parts[2] == relay_room_code_) {
         // The server knows a key for this game, and asks again until the room is signed. Older servers don't.
