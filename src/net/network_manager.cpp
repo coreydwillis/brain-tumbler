@@ -6009,9 +6009,11 @@ void CoopNetworkManager::tick_without_game(float dt_seconds) {
             receive_direct(dgram);
         } else if (dgram.from == relay_endpoint_) {
             if (dgram.payload.size() >= 10 && std::memcmp(dgram.payload.data(), "PSYRELAY1|", 10) == 0) {
-                // For a client these can end the session, which needs the game
-                if (role_ == NetworkRole::Host) {
-                    handle_relay_control(std::string(dgram.payload.begin(), dgram.payload.end()), quiet);
+                const std::string ctrl(dgram.payload.begin(), dgram.payload.end());
+                // For a client, other controls can end the session (which needs the game),
+                // but LIST_CHALLENGE only supplies the join proof token and is safe here.
+                if (role_ == NetworkRole::Host || ctrl.rfind("PSYRELAY1|LIST_CHALLENGE|", 0) == 0) {
+                    handle_relay_control(ctrl, quiet);
                 }
             } else {
                 psynet_.input(dgram.payload);
