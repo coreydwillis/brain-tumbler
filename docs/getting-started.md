@@ -11,6 +11,8 @@ Download the installer for your platform from [Releases](https://github.com/core
 2. Open **Brain Tumbler** from the Start Menu or Desktop shortcut and choose **Launch**. It finds Steam and GOG copies of the game by itself.
 
 ### Linux and Steam Deck
+
+On Steam Deck, the standalone multiplayer launcher uses 1280×800 for Gamescope until a display resolution has been saved. Saved resolutions remain in effect.
 - **Ubuntu, Debian, and Linux Mint (`.deb`):**
   ```bash
   sudo apt install ./Brain_Tumbler_<version>_Linux_amd64.deb
