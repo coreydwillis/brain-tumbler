@@ -169,7 +169,12 @@ class TestPcCdSupport(unittest.TestCase):
             # A failed installer can leave the executable unrecognized.
             exe.write_bytes(b"partial-exe")
             with patch.object(core, "detect_windows_exe_variant", return_value=""):
-                pc_cd.restore_unpatched_backup(game_dir, backup_dir)
+                with self.assertRaisesRegex(ValueError, "verified PC CD"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir)
+                pc_cd.restore_unpatched_backup(game_dir, backup_dir, allow_damaged=True)
+            with patch.object(core, "detect_windows_exe_variant", return_value="gog_modern"):
+                with self.assertRaisesRegex(ValueError, "verified PC CD"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir, allow_damaged=True)
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
 
             outside = root / "outside.txt"

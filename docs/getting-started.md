@@ -105,6 +105,11 @@ respective folders.
 
 Restore requires a recognized PC CD installation. It checks the recorded CD and patch identifiers, the exact list of 38 files, and each backup file's SHA-256 before writing. It preserves the spelling of existing destination paths and rejects ambiguous paths and symlinks. Keep the backup and its manifest together.
 
+If a failed patch leaves the executable unrecognizable, use
+`restore "<CD game folder>" "<backup folder>" --allow-damaged` only after
+checking the destination. This option requires the game's `common.lpf` file
+and rejects recognized modern editions and Steam installations.
+
 If you want the original CD-only Majesco opening logo (`MajescoLogo.bik`) on another owned install:
 
 ```sh

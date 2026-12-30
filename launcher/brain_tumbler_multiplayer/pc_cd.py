@@ -236,7 +236,7 @@ def apply_patch_104(
     return backup
 
 
-def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
+def restore_unpatched_backup(game_dir: Path, backup_dir: Path, *, allow_damaged: bool = False) -> list[str]:
     """Verify backup manifest hashes and restore backed-up files into game_dir."""
     _reject_link_components(game_dir)
     _reject_link_components(backup_dir)
@@ -258,9 +258,12 @@ def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
         raise ValueError("Backup manifest must contain exactly the patch 1.04 file set.")
     if files["Psychonauts.exe"] != core.PC_CD_UNPATCHED_EXE_SHA256:
         raise ValueError("Backup manifest has an unexpected executable hash.")
-    if (core.detect_windows_exe_variant(game_dir) not in ("cd_104", "cd_unpatched")
-            and _find_case_insensitive(game_dir, "WorkResource/Scripts/packfile/common.lpf") is None):
-        raise ValueError("Restore requires a verified PC CD installation or a damaged install with its game data.")
+    variant = core.detect_windows_exe_variant(game_dir)
+    if variant not in ("cd_104", "cd_unpatched"):
+        if (not allow_damaged or variant
+                or _find_case_insensitive(game_dir, "steam_api.dll") is not None
+                or _find_case_insensitive(game_dir, "WorkResource/Scripts/packfile/common.lpf") is None):
+            raise ValueError("Restore requires a verified PC CD installation or an explicitly selected damaged install.")
 
     # Verify every file before modifying game_dir.
     verified: list[tuple[str, Path, Path]] = []
@@ -352,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
     p_restore = sub.add_parser("restore", help="Restore a verified unpatched PC CD backup.")
     p_restore.add_argument("game_dir", type=Path)
     p_restore.add_argument("backup_dir", type=Path)
+    p_restore.add_argument("--allow-damaged", action="store_true",
+                           help="Allow an unrecognized executable after a failed CD patch.")
 
     p_logo = sub.add_parser("install-logo", help="Copy MajescoLogo.bik from an owned CD install into target_dir.")
     p_logo.add_argument("cd_dir", type=Path)
@@ -384,7 +389,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Patch 1.04 detected. Backup: {dest}")
             return 0
         if args.cmd == "restore":
-            restored = restore_unpatched_backup(args.game_dir, args.backup_dir)
+            restored = restore_unpatched_backup(args.game_dir, args.backup_dir, allow_damaged=args.allow_damaged)
             print(f"Restored {len(restored)} files.")
             return 0
         if args.cmd == "install-logo":
