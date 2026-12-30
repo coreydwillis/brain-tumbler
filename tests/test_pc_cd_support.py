@@ -128,6 +128,22 @@ class TestPcCdSupport(unittest.TestCase):
             result = pc_cd._case_insensitive_child(root, "WorkResource/Fonts/new.dff")
             self.assertEqual(result.relative_to(root.resolve()).parts, ("workresource", "fonts", "new.dff"))
 
+    def test_restore_rejects_symlinked_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game, backup = root / "game", root / "backup"
+            game.mkdir()
+            backup.mkdir()
+            game_link, backup_link = root / "game-link", root / "backup-link"
+            try:
+                game_link.symlink_to(game, target_is_directory=True)
+                backup_link.symlink_to(backup, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"Directory symlinks unavailable: {exc}")
+            for game_path, backup_path in ((game_link, backup), (game, backup_link)):
+                with self.assertRaisesRegex(ValueError, "symlinks"):
+                    pc_cd.restore_unpatched_backup(game_path, backup_path)
+
     def test_restore_rejects_invalid_manifest_before_writing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -173,6 +173,8 @@ def backup_for_patch_104(
 
 def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
     """Verify backup manifest hashes and restore backed-up files into game_dir."""
+    if game_dir.is_symlink() or backup_dir.is_symlink():
+        raise ValueError("Game and backup directories must not be symlinks.")
     if not game_dir.is_dir():
         raise FileNotFoundError(f"Missing game directory: {game_dir}")
     if game_dir.resolve() == backup_dir.resolve():
