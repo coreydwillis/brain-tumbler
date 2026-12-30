@@ -236,12 +236,34 @@ function PsyLauncherPart(ratio)
   return ratio
 end
 
+function PsyLauncherEnemyHealthPct()
+  local health = PsyLauncherNumber("enemy_health", 100)
+  if health == 100 and PsyLauncherOn("narrative_combat") then
+    return 50
+  end
+  return health
+end
+
+function PsyLauncherPlayerDamagePct()
+  local pct = PsyLauncherNumber("player_damage", 100)
+  if pct == 100 and PsyLauncherOn("narrative_combat") then
+    return 200
+  end
+  if pct < 25 then return 25 elseif pct > 500 then return 500 end
+  return pct
+end
+
 -- Some enemies count hits instead of health. Returns how many hits this one is worth.
-function PsyLauncherEnemyHits(e, amount, health)
-  if e.PsyLauncherLuaHealth == 1 or health == 100 then
+function PsyLauncherEnemyHits(e, amount, health, playerDmg)
+  playerDmg = playerDmg or 100
+  local factor = playerDmg / 100
+  if e.PsyLauncherLuaHealth ~= 1 and health ~= 100 then
+    factor = factor * 100 / health
+  end
+  if factor == 1 then
     return amount
   end
-  local owed = (e.PsyLauncherHits or 0) + amount * 100 / health
+  local owed = (e.PsyLauncherHits or 0) + amount * factor
   local hits = floor(owed + 0.0001)
   if hits < 0 then hits = 0 end
   e.PsyLauncherHits = owed - hits
@@ -260,7 +282,7 @@ function PsyLauncherHitEnemy(e, name, amount, a, b, c)
   if counted and type(amount) == "number" and amount > 0 then
     worth = amount
   end
-  local hits = PsyLauncherEnemyHits(e, worth, PsyLauncherNumber("enemy_health", 100))
+  local hits = PsyLauncherEnemyHits(e, worth, PsyLauncherEnemyHealthPct(), PsyLauncherPlayerDamagePct())
   if hits <= 0 then
     return
   end
@@ -270,7 +292,7 @@ function PsyLauncherHitEnemy(e, name, amount, a, b, c)
     result = original(e, hits, a, b, c)
   else
     result = original(e, amount, a, b, c)
-    if hits >= 2 then
+    for i = 2, hits do
       original(e, amount, a, b, c)
     end
   end
@@ -294,8 +316,9 @@ function PsyLauncherHookEnemy(e)
 end
 
 function PsyLauncherEnemy(e)
-  local health = PsyLauncherNumber("enemy_health", 100)
-  if health ~= 100 then
+  local health = PsyLauncherEnemyHealthPct()
+  local playerDmg = PsyLauncherPlayerDamagePct()
+  if health ~= 100 or playerDmg ~= 100 then
     PsyLauncherHookEnemy(e)
   end
   PsyLauncherScaleEnemy(e, health, PsyLauncherNumber("enemy_speed", 100))
@@ -842,8 +865,8 @@ function PsyLauncherReadOptions()
   PsyLauncherRead = PsyLauncherTweaks
   -- Stays 1 for the rest of the level, so that enemies are put back when it's turned off.
   PsyLauncherEnemies = PsyLauncherEnemies or 0
-  if PsyLauncherOn("peaceful_enemies") or PsyLauncherNumber("enemy_health", 100) ~= 100 or
-     PsyLauncherNumber("enemy_speed", 100) ~= 100 then
+  if PsyLauncherOn("peaceful_enemies") or PsyLauncherEnemyHealthPct() ~= 100 or
+     PsyLauncherPlayerDamagePct() ~= 100 or PsyLauncherNumber("enemy_speed", 100) ~= 100 then
     PsyLauncherEnemies = 1
     PsyLauncherScan = 1
   end
@@ -867,12 +890,69 @@ function PsyLauncherAmbient()
   end
 end
 
+-- Wrap the five Lua camera shake entrypoints once so camera_shake_N (0..100) scales them.
+function PsyLauncherWrapCameraShake()
+  if PsyLauncherShakeWrapped then return end
+  PsyLauncherShakeWrapped = 1
+  local origRandom = CameraStartShakeRandom
+  local origPeriodic = CameraStartShakePeriodic
+  local origDriven = CameraStartShakeDriven
+  local origSetRandom = SetCameraShakeRandom
+  local origSetPeriodic = SetCameraShakePeriodic
+  local scale = function()
+    if PsyLauncherOn("disable_camera_shake") then return 0 end
+    local pct = PsyLauncherNumber("camera_shake", 100)
+    if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+    return pct / 100
+  end
+  if type(origRandom) == "function" then
+    CameraStartShakeRandom = function(secs, period, phase, x, y, z)
+      local s = %scale()
+      if s <= 0 then return end
+      return %origRandom(secs, period, phase, (x or 0) * s, (y or 0) * s, (z or 0) * s)
+    end
+  end
+  if type(origPeriodic) == "function" then
+    CameraStartShakePeriodic = function(secs, a, b, x, y, z, period)
+      local s = %scale()
+      if s <= 0 then return end
+      return %origPeriodic(secs, a, b, (x or 0) * s, (y or 0) * s, (z or 0) * s, period)
+    end
+  end
+  if type(origDriven) == "function" then
+    CameraStartShakeDriven = function(amount)
+      local s = %scale()
+      if s <= 0 then return end
+      return %origDriven((amount or 0) * s)
+    end
+  end
+  if type(origSetRandom) == "function" then
+    SetCameraShakeRandom = function(amount)
+      local s = %scale()
+      if s <= 0 then return %origSetRandom(0) end
+      return %origSetRandom((amount or 0) * s)
+    end
+  end
+  if type(origSetPeriodic) == "function" then
+    SetCameraShakePeriodic = function(amount)
+      local s = %scale()
+      if s <= 0 then return %origSetPeriodic(0) end
+      return %origSetPeriodic((amount or 0) * s)
+    end
+  end
+end
+
 -- Keep the engine's previous camera setting so turning the option off restores it.
 function PsyLauncherCameraShake()
+  local pct = PsyLauncherNumber("camera_shake", 100)
+  if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+  if pct < 100 then
+    PsyLauncherWrapCameraShake()
+  end
   if not GetCameraShakeEnable or not SetCameraShakeEnable then
     return
   end
-  if PsyLauncherOn("disable_camera_shake") then
+  if PsyLauncherOn("disable_camera_shake") or pct == 0 then
     local enabled = GetCameraShakeEnable()
     if PsyLauncherOldCameraShake == nil then
       PsyLauncherOldCameraShake = enabled
