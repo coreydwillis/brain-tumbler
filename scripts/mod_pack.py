@@ -1,5 +1,6 @@
 """Validate, export and install Brain Tumbler Lua mod packs locally."""
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -209,7 +210,7 @@ def init_project(kind, mod_id, destination):
     parse_manifest(metadata)
     template = LUA_TEMPLATE if kind == "lua" else MODE_TEMPLATE
     # Escape underscores before hyphens so distinct IDs remain distinct in Lua.
-    lua_id = mod_id.replace("_", "__").replace("-", "_h")
+    lua_id = "bt_" + hashlib.sha256(mod_id.encode("ascii")).hexdigest()[:20]
     source = template.format(name=name, description=description, lua_id=lua_id)
     root = Path(destination)
     root.mkdir()  # Never overwrite an existing project.

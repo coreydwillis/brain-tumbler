@@ -40,8 +40,9 @@ class ModPackTests(unittest.TestCase):
                     packs.init_project(kind, mod_id, project)
                     sources.append((project / "main.lua").read_text(encoding="utf-8"))
                 self.assertEqual(len(set(sources)), 3)
-                self.assertIn("touch_h", sources[0])
-                self.assertIn("touch__rush", sources[1])
+                for source in sources:
+                    self.assertIn("bt_", source)
+                    self.assertNotIn("touch-rush", source)
 
     def test_update_preserves_disabled_state_and_backs_up_local_files(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -132,7 +133,15 @@ class ModPackTests(unittest.TestCase):
                 self.assertEqual(packs.install(archive_path, root / "mods")["id"], "test-" + kind)
                 with self.assertRaises(FileExistsError):
                     packs.init_project(kind, "test-" + kind, project)
-            self.assertIn('id = "test_hmode"', (root / "mode/main.lua").read_text(encoding="utf-8"))
+            import hashlib
+            expected = "bt_" + hashlib.sha256(b"test-mode").hexdigest()[:20]
+            self.assertIn(f'id = "{expected}"', (root / "mode/main.lua").read_text(encoding="utf-8"))
+            for mod_id in ("coop", "hunt", "a" + "_" * 23, "a" + "-" * 23):
+                project = root / ("boundary-" + mod_id)
+                packs.init_project("mode", mod_id, project)
+                identifier = "bt_" + hashlib.sha256(mod_id.encode("ascii")).hexdigest()[:20]
+                self.assertLessEqual(len(identifier), 24)
+                self.assertIn(f'id = "{identifier}"', (project / "main.lua").read_text(encoding="utf-8"))
 
     def test_init_rejects_invalid_ids_and_kinds(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -15,8 +15,9 @@ The mode template awards a point for touching another player, with a one-second
 cooldown per player. Edit main.lua and manifest.json, then validate the project
 and use the pack command below to export it. Template IDs use up to 24 lowercase letters,
 digits, underscores or hyphens and must begin with a letter or digit.
-Generated Lua identifiers escape underscores as `__` and hyphens as `_h`,
-so different template IDs produce different command and mode names.
+Generated Lua identifiers use a `bt_` prefix and 20 hexadecimal characters
+from the SHA-256 hash of the template ID. They stay within runtime limits
+and avoid collisions with built-in mode names. Edit the generated names if desired.
 
 To check a project and stage it in a separate test mods directory, run
 
