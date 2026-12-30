@@ -491,9 +491,30 @@ void test_sizes() {
     }
 }
 
+void test_radio_start_failures() {
+    const std::string start = radio_start_script(1);
+    run(R"(
+        function LoadSound(cue) return 0 end
+        function PlaySound(a, s, c) return 22 end
+    )" + start + R"(
+        assert(__psycoop_radio_failed == 1 and __psycoop_radio_inst == nil)
+        function LoadSound(cue) return 11 end
+        function PlaySound(a, s, c) return -1 end
+    )" + start + R"(
+        assert(__psycoop_radio_failed == 1 and __psycoop_radio_inst == nil)
+        function PlaySound(a, s, c) return 22 end
+    )" + start + R"(
+        assert(__psycoop_radio_failed == nil and __psycoop_radio_snd == 11 and __psycoop_radio_inst == 22)
+        LoadSound = nil
+    )" + start + R"(
+        assert(__psycoop_radio_failed == 1 and __psycoop_radio_inst == nil)
+    )");
+}
+
 } // namespace
 
 int main() {
+    test_radio_start_failures();
     test_scale_and_lift();
     test_labels_over_heads();
     test_both_kinds_are_raised();

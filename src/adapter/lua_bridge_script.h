@@ -28,6 +28,20 @@
 
 namespace psycoop {
 
+inline std::string radio_start_script(int track) {
+    std::string script = "if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil __psycoop_radio_failed = nil ";
+    if (track > 0 && track <= static_cast<int>(kRadioTracks.size())) {
+        script += "if LoadSound and PlaySound then local s = LoadSound('";
+        script += kRadioTracks[track - 1].cue;
+        script += "'); if s and s ~= 0 and s ~= -1 then local inst = PlaySound(nil, s, 0); "
+                  "if inst and inst ~= 0 and inst ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = inst "
+                  "else __psycoop_radio_failed = 1 end "
+                  "else __psycoop_radio_failed = 1; if PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end "
+                  "else __psycoop_radio_failed = 1 end";
+    }
+    return script;
+}
+
 inline std::string escape_lua_single_quoted_str(const std::string& s, std::size_t max_len = 200) {
     std::string out;
     out.reserve(std::min(s.size(), max_len) + 8);
@@ -2659,14 +2673,8 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         fx.last_radio_level = local_lvl;
         fx.radio_seen_playing = false;
         fx.radio_next_poll = {};
-        std::string script = "if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil __psycoop_radio_failed = nil ";
+        const std::string script = radio_start_script(track);
         if (track) {
-            script += "if LoadSound and PlaySound then local s = LoadSound('";
-            script += kRadioTracks[track - 1].cue;
-            script += "'); if s and s ~= 0 and s ~= -1 then local inst = PlaySound(nil, s, 0); "
-                      "if inst and inst ~= 0 and inst ~= -1 then __psycoop_radio_snd = s; __psycoop_radio_inst = inst "
-                      "else __psycoop_radio_failed = 1 end "
-                      "else __psycoop_radio_failed = 1; if PrintMessage then PrintMessage('Radio track unavailable in this level', 0, 8) end end end";
             adapter.show_hud_message(std::string("[radio] ") + kRadioTracks[track - 1].name);
         } else if (radio) {
             adapter.show_hud_message("[radio] Stopped.");
