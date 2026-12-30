@@ -611,7 +611,7 @@ int main(void) {
     scenario("unlocks in a mind", "unlock_powers,unlock_items", MIND_BEFORE, MIND);
     scenario("multiplayer", "unlock_powers,unlock_items,unlimited_lives,protect_animals", "__psycoop_helpers_loaded = 1", MULTIPLAYER_CHECK);
     scenario("multiplayer stopped on the same menu", "shared_brain", "__psycoop_helpers_loaded = 1 BrainTumblerStopped = 1 ran = 0 function PsyMuseumTick() ran = 1 return 1 end",
-             "expect(ran == 1, 'the launcher script runs again')\n");
+             "function PsyMuseumTick() ran = 1 return 1 end PsyLauncherTick() expect(ran == 1, 'the launcher script runs again')\n");
 
     /* A leftover level starts only with saving off, and the player can leave it by the start menu */
     scenario("leftover level with saving on", "cut_level_test_cubegravity", CUT_BEFORE, "expect(count('new game') == 0, 'stays out')\n");
@@ -734,11 +734,11 @@ int main(void) {
              "stands.PsyMuseumReturn:onItem('') expect(count('load CALI') > 0, 'the gallery leads back to the lodge')\n");
     visit();
     scenario_with("return from a museum exhibit to the title", "cut_level_museum_doors", MUSEUM_BEFORE, TALK,
-             "PsyMuseumHasDoor = 1 PsyLauncherSavesBlocked = 1 PsyLauncherVisitMark(1) level = 'CALI' PsyMuseumGo({PsyMuseumLevel = 'ACTIONLAND'})\n"
+             "PsyLauncherSavesBlocked = 1 PsyLauncherVisitMark(1) level = 'CALI' PsyMuseumGo({PsyMuseumLevel = 'ACTIONLAND'})\n"
              "expect(Global.saved.Global.PsyMuseumExhibit, 'the exhibit remembers the museum')\n"
-             "level = 'ACTI' PsyMuseumInExhibit = nil PsyMuseumDoorTick() Global.saved = {} level = 'STMU' PsyLauncherSavesBlocked = 1 PsyMuseumDoorTick()\n"
+             "level = 'ACTI' PsyMuseumInExhibit = nil PsyMuseumTick() Global.saved = {} level = 'STMU' PsyLauncherSavesBlocked = 1 PsyMuseumTick()\n"
              "expect(count('load CALI') > 0 and PsyMuseumBlockSaves, 'title returns to the museum')\n"
-             "level = 'CALI' PsyMuseumDoorTick() PsyMuseumReturn() expect(not (Global.saved and Global.saved.Global and Global.saved.Global.PsyMuseumExhibit), 'the lodge clears the exhibit mark')\n");
+             "level = 'CALI' PsyMuseumTick() PsyMuseumReturn() expect(not (Global.saved and Global.saved.Global and Global.saved.Global.PsyMuseumExhibit), 'the lodge clears the exhibit mark')\n");
     visit();
     scenario_with("museum with the PS2 levels", "cut_level_museum_doors,unlimited_lives", MUSEUM_BEFORE, TALK,
              "expect(raz.stats.dartLives == 5, 'the options still work')\n"
@@ -823,6 +823,10 @@ int main(void) {
              "BrainTumblerMultiplayer=nil PsyBrainTick(m) expect(not BrainTumblerMultiplayer, 'does not reopen')\n");
     if (g_psy_start_join) { g_failures++; printf("FAILED: Join request was not consumed\n"); }
     unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
+    g_psy_saves_switch = NULL;
+    scenario("shared brain without save protection", "shared_brain", DOOR_BEFORE,
+             "expect(PsySharedBrain and Global.levelScript.PsyEntries and getn(Global.levelScript.PsyEntries) == 3, 'shared menu without museum')\n");
+    g_psy_saves_switch = switch_saves;
     scenario("shared brain after single player", "shared_brain", DOOR_BEFORE,
              "expect(PsySharedBrain and Global.levelScript.PsyEntries and Global.levelScript.Doors[6], 'shared brain restored')\n");
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);

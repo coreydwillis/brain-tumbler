@@ -179,6 +179,11 @@ static int psytweaks_has(const PsyLua *lua, void *L, const char *name) {
     return found;
 }
 
+/* The shared menu can run even when save protection is unavailable. */
+static int psytweaks_shared_brain(void) {
+    return strstr(g_psy_tweaks, ",shared_brain,") && !strstr(g_psy_tweaks, ",standard_brain,");
+}
+
 /* True when the start menu should have a door to the museum: in any game that the script runs in,
  * except during a visit to a leftover level or the museum. */
 static int psytweaks_museum_door(void) {
@@ -217,7 +222,7 @@ static int psytweaks_load_museum(const PsyLua *lua, void *L) {
         /* A new level clears Lua. Saving that's off stays off until the script knows where the player is. */
         rc = lua->dostring(L, g_psy_saves_blocked ? "PsyMuseumHasDoor = 1 PsyMuseumBlockSaves = 1" : "PsyMuseumHasDoor = 1");
     }
-    if (rc == 0 && strstr(g_psy_tweaks, ",shared_brain,") && !strstr(g_psy_tweaks, ",standard_brain,")) {
+    if (rc == 0 && psytweaks_shared_brain()) {
         rc = lua->dostring(L, g_psy_start_join ? "PsySharedBrain = 1 PsyStartJoin = 1" : "PsySharedBrain = 1");
     }
     return rc == 0 ? lua->dostring(L, PSY_MUSEUM_LUA) : rc;
@@ -258,7 +263,7 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         }
         rc = lua->dostring(L, set);
         if (rc == 0) rc = lua->dostring(L, PSY_TWEAKS_LUA);
-        if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door())) rc = psytweaks_load_museum(lua, L);
+        if (rc == 0 && (strstr(g_psy_tweaks, ",cut_level_museum") || psytweaks_museum_door() || psytweaks_shared_brain())) rc = psytweaks_load_museum(lua, L);
     }
     if (rc == 0) {
         rc = lua->dostring(L, g_psy_leave ? "PsyLauncherKey = 1 PsyLauncherTick() PsyLauncherKey = nil" : "PsyLauncherTick()");
