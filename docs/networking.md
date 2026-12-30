@@ -6,7 +6,7 @@ The code is in `src/net/`: `network_manager.cpp` (what each message does), `peer
 
 ## Switching out of Co-op
 
-When the host selects another mode, each player reloads their current map with a fresh game state. This removes story gates left by Co-op. Switching between non-story modes does not reload the map. Returning to Co-op reloads with the saved story values recorded before the switch. Players use the map's normal spawn point on reload.
+When the host selects another mode, each player reloads their current map with a fresh game state. This removes story gates left by Co-op. Switching between non-story modes does not reload the map. Returning to Co-op reloads with the host's saved story values. The host sends progression, world events and collected items in order before clients reload, including players who joined during another mode or reconnected. Older hosts retain the local-snapshot behavior. Players use the map's normal spawn point on reload.
 
 The transition is handled in network_manager.cpp with ModeLevelTransition. Check the host and a guest in a gated area in the game before signing off on the change.
 

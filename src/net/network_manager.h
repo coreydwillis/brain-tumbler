@@ -775,6 +775,11 @@ private:
     bool mode_coop_all_powers_ = false;
     bool mode_coop_all_items_ = false;
     bool mode_story_saved_ = false;
+    bool mode_transfer_active_ = false;
+    bool mode_transfer_ready_ = false;
+    bool mode_transfer_has_progress_ = false;
+    SavedProgression mode_transfer_progress_;
+    void send_mode_story_snapshot();
     std::string mode_reload_level_;
     float mode_reload_sec_ = 0.0f;
     bool mode_reload_saw_loading_ = false;

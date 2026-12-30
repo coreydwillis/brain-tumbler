@@ -186,6 +186,35 @@ void test_mode_map_reload() {
     REQUIRE(host.net.publish_world_event({WorldEventKind::GoalActivate, "CAMA", "PartyGoal", "", false}));
 }
 
+void test_late_join_campaign_restore() {
+    Player host, late;
+    host.game.level = late.game.level = "CAMA";
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 100);
+    REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bCampaign", "1", true}));
+    SavedProgression campaign;
+    campaign.unlocked_powers = kPsiTelekinesis;
+    host.net.publish_saved_progression(campaign);
+    run({&host}, 30);
+    host.game.simulate_same_level_load = true;
+    host.net.set_gamemode("freeroam");
+    host.net.set_unlock_all_powers(true);
+    run({&host}, 100);
+    REQUIRE(host.net.publish_collected_entity("CAMA", "PartyOnly"));
+    REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bPartyOnly", "1", true}));
+    REQUIRE(late.joins(host, "Lili"));
+    run({&host, &late}, 150);
+    late.game.simulate_same_level_load = true;
+    late.game.log.clear();
+    late.game.applied_saved_vars.clear();
+    host.net.set_gamemode("coop");
+    run({&host, &late}, 150);
+    REQUIRE((late.game.log == Log{"save bCampaign", "fresh", "load CAMA"}));
+    REQUIRE(late.net.saved_progression().unlocked_powers == kPsiTelekinesis);
+    REQUIRE(!late.net.entity_store().find("CAMA", hash_entity_name("PartyOnly")));
+    REQUIRE(!late.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bCampaign", "1", true}));
+}
+
 void test_mode_map_reload_retry() {
     Player host;
     host.game.level = "CAMA";
@@ -1638,6 +1667,7 @@ int main() {
     test_aside();
     test_open_doors_keep_the_story();
     test_mode_map_reload();
+    test_late_join_campaign_restore();
     test_mode_map_reload_retry();
     test_new_story();
     test_saved_story();
