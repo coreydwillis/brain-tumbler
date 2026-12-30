@@ -724,7 +724,7 @@ int main(void) {
              "local complete = openfile function openfile(name) if name == 'WorkResource/PCLevelPackFiles/brain-tumbler-MUSGALLERY.txt' then return 1 end end\n"
              "expect(not PsyMuseumHasGallery(), 'an incomplete gallery stays hidden') openfile = complete\n"
              "arrive('CALI') ticks(2) expect(stands.PsyMuseumGalleryDoor, 'the gallery has a door in the lodge')\n"
-             "stands.PsyMuseumGalleryDoor:onItem('') expect(count('load MUSGALLERY') == 1, 'the door opens the gallery')\n"
+             "stands.PsyMuseumGalleryDoor:onItem('') PsyLauncherTick() expect(count('load MUSGALLERY') == 1, 'the door opens the gallery')\n"
              "px, py, pz = 0, 0, 0 arrive('MUSG') ticks(4)\n"
              "expect(PsyLauncherSavesBlocked and stands.PsyMuseumVaultReel and stands.PsyMuseumCircusFlaps, 'the gallery has both exhibits')\n"
              "local a, b = stands.PsyMuseumVaultReel, stands.PsyMuseumCircusFlaps\n"
@@ -740,11 +740,23 @@ int main(void) {
              "expect(count('load CALI') > 0 and PsyMuseumBlockSaves, 'title returns to the museum')\n"
              "level = 'CALI' PsyMuseumTick() PsyMuseumReturn() expect(not (Global.saved and Global.saved.Global and Global.saved.Global.PsyMuseumExhibit), 'the lodge clears the exhibit mark')\n");
     visit();
+    /* Loading a level or quitting to title can discard both Lua and saved state. */
+    g_psy_saves_blocked = 1;
+    scenario_with("entering an exhibit before Lua resets", "cut_level_museum_doors", MUSEUM_BEFORE, TALK,
+             "arrive('CALI') PsyMuseumGo({PsyMuseumLevel = 'ACTIONLAND'})\n"
+             "expect(not (count('load ACTIONLAND') > 0), 'load waits for the native hook')\n");
+    if (!g_psy_museum_exhibit) g_failures++;
+    scenario_next("quitting an exhibit with fresh Lua", MUSEUM_BEFORE, "level = 'STMU'\n",
+             "expect(count('load CALI') > 0, 'title returns to the lodge without saved state')\n");
+    scenario_next("arriving back in the lodge with fresh Lua", MUSEUM_BEFORE, "level = 'CALI'\n",
+             "expect(not PsyMuseumInExhibit and PsyMuseumExhibitFinished, 'the exhibit is cleared')\n");
+    if (g_psy_museum_exhibit) g_failures++;
+    visit();
     scenario_with("museum with the PS2 levels", "cut_level_museum_doors,unlimited_lives", MUSEUM_BEFORE, TALK,
              "expect(raz.stats.dartLives == 5, 'the options still work')\n"
-             "arrive('CALI') ticks(15) stands.PsyMuseumDoor:onItem('') expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
+             "arrive('CALI') ticks(15) stands.PsyMuseumDoor:onItem('') PsyLauncherTick() expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
              "ticks(5) expect(talks[stands.PsyMuseumDoor] == 'Talk' and strfind(stands.PsyMuseumDoor.PsyMuseumPages[1], 'open'), 'says so when it does not')\n"
-             "for i, s in PsyMuseumSecrets do if s.level then stands['PsyMuseum' .. s.name]:onItem('')\n"
+             "for i, s in PsyMuseumSecrets do if s.level then stands['PsyMuseum' .. s.name]:onItem('') PsyLauncherTick()\n"
              "  expect(count('load ' .. s.level) == 1, 'a hidden door opens') end end PsyMuseumGoing = nil\n"
              "local loads = count('load CALI') labels = 0 arrive('ACTI') PsyLauncherTick()\n"
              "expect(count('load CALI') == loads and labels == 1 and stands.PsyMuseumReturn.x == -1424, 'stays in ActionLand')\n"

@@ -162,13 +162,19 @@ function PsyMuseumGo(self)
   PsyLauncherVisitMark(1)
   local game = Global.saved and Global.saved.Global
   if game then game.PsyMuseumExhibit = 1 end
+  PsyMuseumExhibitFinished = nil
   PsyMuseumInExhibit = 1
-  PsyMuseumGoing, PsyMuseumGoingWait = self, 5
-  LoadNewLevel(self.PsyMuseumLevel)
+  -- The native hook records the visit on its next tick before the level loads.
+  PsyMuseumGoing, PsyMuseumGoingWait, PsyMuseumGoingStart = self, 5, 1
 end
 
 -- The game says nothing when it can't open a level.
 function PsyMuseumCheckDoor()
+  if PsyMuseumGoingStart then
+    PsyMuseumGoingStart = nil
+    LoadNewLevel(PsyMuseumGoing.PsyMuseumLevel)
+    return
+  end
   if PsyMuseumGoing then
     PsyMuseumGoingWait = PsyMuseumGoingWait - 1
     if PsyMuseumGoingWait <= 0 then
@@ -181,6 +187,7 @@ function PsyMuseumCheckDoor()
       local game = Global.saved and Global.saved.Global
       if game then game.PsyMuseumExhibit = nil end
       PsyMuseumInExhibit = nil
+      PsyMuseumExhibitFinished = 1
       PsyMuseumGoing = nil
     end
   end
@@ -351,6 +358,7 @@ function PsyMuseumReturn()
   local game = Global.saved and Global.saved.Global
   if game then game.PsyMuseumExhibit = nil end
   PsyMuseumInExhibit = nil
+  PsyMuseumExhibitFinished = 1
   Global:save("teleport", "fromCAMA2", "levelLoad")
   LoadNewLevel("CALI")
 end
@@ -959,6 +967,11 @@ function PsyMuseumTick()
   local level = strupper(GetCurrentLevelName and GetCurrentLevelName() or "")
   local game = Global and Global.saved and Global.saved.Global
   if game and game.PsyMuseumExhibit then PsyMuseumInExhibit = 1 end
+  if level == "CALI" and PsyMuseumInExhibit and not PsyMuseumGoing then
+    PsyMuseumInExhibit = nil
+    PsyMuseumExhibitFinished = 1
+    if game then game.PsyMuseumExhibit = nil end
+  end
   -- Return to the lodge even if the game clears its saved state on Quit to Title.
   if level == "STMU" and PsyMuseumInExhibit then
     if game then game.PsyMuseumExhibit = nil end

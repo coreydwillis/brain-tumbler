@@ -44,6 +44,9 @@ static void (*g_psy_level_changed)(const char *what, int saving) = NULL;
 /* 1 once the player has been in the level that they started. */
 static int g_psy_level_reached = 0;
 
+/* Survives the game's Lua and saved-state resets when leaving a Museum exhibit. */
+static int g_psy_museum_exhibit = 0;
+
 /* Set by a library that can turn saving off and back on while the game runs. Without it, the start
  * menu doesn't get a museum door. */
 static void (*g_psy_saves_switch)(int blocked) = NULL;
@@ -69,6 +72,7 @@ static void psytweaks_configure(const char *list) {
         if (combined[0]) list = combined;
     }
     g_psy_camera_shake_original = -1;
+    g_psy_museum_exhibit = 0;
     g_psy_tweaks[0] = '\0';
     g_psy_start_join = 0;
     if (!list || !*list) return;
@@ -249,6 +253,9 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     loaded = psytweaks_has(lua, L, "PsyLauncherTick");
     if (!ready) return 0;
 
+    if (psytweaks_has(lua, L, "PsyMuseumExhibitFinished")) g_psy_museum_exhibit = 0;
+    if (psytweaks_has(lua, L, "PsyMuseumInExhibit")) g_psy_museum_exhibit = 1;
+
     if (!loaded) {
         char set[sizeof(g_psy_tweaks) + 192];
         strcpy(set, "PsyLauncherTweaks = \"");
@@ -256,6 +263,7 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
         strcat(set, "\"");
         if (g_psy_saves_blocked) strcat(set, " PsyLauncherSavesBlocked = 1");
         if (g_psy_level_reached) strcat(set, " PsyLauncherReached = 1");
+        if (g_psy_museum_exhibit) strcat(set, " PsyMuseumInExhibit = 1");
         if (g_psy_camera_shake_original >= 0) {
             strcat(set, g_psy_camera_shake_original ?
                 " PsyLauncherOldCameraShake = 1 PsyLauncherOldCameraShakeOn = 1" :
@@ -268,6 +276,7 @@ static int psytweaks_run(const PsyLua *lua, void *L) {
     if (rc == 0) {
         rc = lua->dostring(L, g_psy_leave ? "PsyLauncherKey = 1 PsyLauncherTick() PsyLauncherKey = nil" : "PsyLauncherTick()");
         g_psy_leave = 0;
+        if (psytweaks_has(lua, L, "PsyMuseumExhibitFinished")) g_psy_museum_exhibit = 0;
         if (g_psy_start_join && psytweaks_has(lua, L, "PsyStartJoinUsed")) g_psy_start_join = 0;
         lua->settop(L, top);
         if (rc == 0) {
