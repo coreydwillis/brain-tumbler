@@ -59,11 +59,12 @@ struct Game final : EngineAdapter {
     std::string get_next_level_code() const override { return next_level; }
     PlayerState read_local_player_state() const override { return state; }
     SavedProgression earned{}, applied{};
-    std::vector<std::string> remote_items, remote_collectibles;
+    std::vector<std::string> remote_items, remote_collectibles, applied_saved_vars;
     bool show_character = false;
     std::string places;
     SavedProgression read_local_saved_progression() const override { return earned; }
     void apply_remote_world_event(const WorldEvent& ev) override {
+        if (ev.kind == WorldEventKind::SavedVar) applied_saved_vars.push_back(ev.key);
         if (ev.kind == WorldEventKind::InventoryItem) remote_items.push_back(ev.key);
         if (ev.kind == WorldEventKind::EntityMessage) remote_messages.push_back(ev.key + " " + ev.value);
     }
@@ -130,21 +131,27 @@ void test_mode_map_reload() {
     REQUIRE(host.net.start_host(0, "Raz"));
     REQUIRE(guest.joins(host, "Lili"));
     run({&host, &guest}, 120);
+    REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bSeen", "1", true}));
+    run({&host, &guest}, 100);
     host.game.log.clear();
     guest.game.log.clear();
+    host.game.applied_saved_vars.clear();
+    guest.game.applied_saved_vars.clear();
     host.net.set_gamemode("freeroam");
     run({&host, &guest}, 100);
     for (auto* player : {&host, &guest}) {
         REQUIRE((player->game.log == Log{"fresh", "load CAMA"}));
+        REQUIRE(player->game.applied_saved_vars.empty());
         player->game.log.clear();
     }
+    host.game.events.push_back({WorldEventKind::SavedVar, "CA", "bParty", "1", true});
     host.net.set_gamemode("tag");
     run({&host, &guest}, 100);
     REQUIRE(host.game.log.empty() && guest.game.log.empty());
     host.net.set_gamemode("coop");
     run({&host, &guest}, 100);
     for (auto* player : {&host, &guest}) {
-        REQUIRE((player->game.log == Log{"fresh", "load CAMA"}));
+        REQUIRE((player->game.log == Log{"save bSeen", "fresh", "load CAMA"}));
     }
 }
 

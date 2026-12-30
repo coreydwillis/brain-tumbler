@@ -1977,6 +1977,9 @@ void CoopNetworkManager::stop() {
     mode_level_transition_.reset();
     mode_story_snapshot_.clear();
     mode_story_saved_ = false;
+    mode_reload_level_.clear();
+    mode_reload_sec_ = 0.0f;
+    mode_reload_saw_loading_ = false;
     world_events_.clear();
     world_event_order_.clear();
     unsent_world_events_.clear();
@@ -2303,6 +2306,17 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         }
     }
     const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
+    // A same-map load does not change the level code. Wait for loading to finish
+    // before running the normal level-entry cleanup and synchronization.
+    if (!mode_reload_level_.empty()) {
+        mode_reload_sec_ += dt;
+        if (!lua_ready || current_level.empty() || !loading_level_.empty()) mode_reload_saw_loading_ = true;
+        if (lua_ready && !current_level.empty() && loading_level_.empty() &&
+            (mode_reload_saw_loading_ || mode_reload_sec_ >= 1.5f)) {
+            if (is_same_level(mode_reload_level_, current_level)) last_local_level_.clear();
+            mode_reload_level_.clear();
+        }
+    }
     // A Co-op level can contain story gates. Reload it with a new game state when
     // leaving the story, and restore the recorded story values when returning.
     if (connected_ && lua_ready && !dedicated_server()) {
@@ -2324,10 +2338,18 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 mode_story_saved_ = true;
                 adapter.stage_story({});
                 adapter.execute_game_lua("__psycoop_fresh_story = 1");
+                mode_reload_level_ = current_level;
+                mode_reload_sec_ = 0.0f;
+                mode_reload_saw_loading_ = false;
+                local_state_valid_for_level_ = false;
                 warp_and_track_level(adapter, current_level);
             } else if (change == ModeLevelTransition::Change::ReturnToStory && mode_story_saved_) {
                 adapter.stage_story(mode_story_snapshot_);
                 adapter.execute_game_lua("__psycoop_fresh_story = 1");
+                mode_reload_level_ = current_level;
+                mode_reload_sec_ = 0.0f;
+                mode_reload_saw_loading_ = false;
+                local_state_valid_for_level_ = false;
                 warp_and_track_level(adapter, current_level);
                 mode_story_saved_ = false;
                 mode_story_snapshot_.clear();
@@ -2668,6 +2690,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                 auto it = world_events_.find(dkey);
                 if (it == world_events_.end()) continue;
                 const WorldEvent& ev = it->second;
+                if (mode_story_saved_ && ev.kind == WorldEventKind::SavedVar) continue;
                 const bool level_scoped = (ev.kind == WorldEventKind::EntityMessage ||
                                            ev.kind == WorldEventKind::EntityDestroy);
                 if (!level_scoped || ev.scope == current_level) {
@@ -2706,6 +2729,7 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             if (own_events_count && !before_story) publish_collected_entity(last_local_level_, name);
         }
         for (const auto& ev : adapter.drain_local_world_events()) {
+            if (mode_story_saved_ && ev.kind == WorldEventKind::SavedVar) continue;
             const bool passing = is_passing_event(ev.kind);
             // Going down, being rescued and thrown powers aren't part of the story, so they count in any area
             const bool any_area = ev.kind == WorldEventKind::ReviveAction || ev.kind == WorldEventKind::PowerLanded;
@@ -7106,6 +7130,7 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
             ev.is_number = r.read_bool();
             if (!r.ok() || hdr.sender_global_index >= kMaxPlayers) return;
             if (!sanitize_world_event(ev)) return;
+            if (mode_story_saved_ && ev.kind == WorldEventKind::SavedVar) return;
             if (role_ == NetworkRole::Host && hdr.sender_global_index != local_global_index_ &&
                 !host_accepts_world_event(hdr.sender_global_index, ev)) {
                 return;

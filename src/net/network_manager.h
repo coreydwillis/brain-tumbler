@@ -768,6 +768,9 @@ private:
     ModeLevelTransition mode_level_transition_;
     std::vector<WorldEvent> mode_story_snapshot_;
     bool mode_story_saved_ = false;
+    std::string mode_reload_level_;
+    float mode_reload_sec_ = 0.0f;
+    bool mode_reload_saw_loading_ = false;
 
     Endpoint host_endpoint_{};   // the encrypted link to the host (PsyNet), and the same for each peer below
     Endpoint host_address_{};    // direct games: where the host was when this link was started
