@@ -42,7 +42,7 @@ class EmoteAuditTests(unittest.TestCase):
             self.assertTrue(animation.endswith("/psycoop_follow.jan"), name)
             self.assertIn(animation, outputs, name)
         selected = {animation for animation in animations.values() if animation.endswith("/psycoop_follow.jan")}
-        self.assertEqual(len(outputs), 29)
+        self.assertEqual(len(outputs), 34)
         self.assertEqual(outputs, selected)
 
     def test_follow_uses_distinct_character_skeletons(self):
@@ -57,6 +57,16 @@ class EmoteAuditTests(unittest.TestCase):
             "knifethrower": "knifethrower", "augustus": "razdad", "milkman": "boyd/boydmilkcrate",
         }.items():
             self.assertEqual(animations[name], f"anims/{folder}/psycoop_follow.jan", name)
+
+    def test_follow_shared_lucha_and_dancer_rigs(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        for names, folder in ((("cobra", "tiger", "dragon", "eagle"), "luchalibre"),
+                              (("pigtaildancer", "afrodancer", "conedancer", "tophatdancer"), "milladancers")):
+            for name in names:
+                self.assertEqual(animations[name], f"anims/{folder}/psycoop_follow.jan", name)
 
     def test_character_greeting_and_dance_cues(self):
         mods = ROOT / "src/mods"
