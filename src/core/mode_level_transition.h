@@ -7,6 +7,8 @@ class ModeLevelTransition {
 public:
     enum class Change { None, LeaveStory, ReturnToStory };
 
+    bool needs_change(bool coop) const { return seen_ && coop != coop_; }
+
     Change observe(bool coop, bool playable) {
         if (!playable) return Change::None;
         if (!seen_) {

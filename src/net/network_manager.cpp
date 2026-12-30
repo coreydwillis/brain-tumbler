@@ -2309,9 +2309,11 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
         const auto mode = session_.global_sync_table().get("gamemode");
         if (mode && std::holds_alternative<std::string>(*mode)) {
             const std::string& name = std::get<std::string>(*mode);
+            const bool coop = name.empty() || name == "coop";
             const bool playable = !current_level.empty() && !is_intro_or_menu_level(current_level) &&
-                                  adapter.get_next_level_code().empty() && !adapter.is_in_cutscene();
-            const auto change = mode_level_transition_.observe(name.empty() || name == "coop", playable);
+                                  loading_level_.empty() &&
+                                  (!mode_level_transition_.needs_change(coop) || !adapter.is_in_cutscene());
+            const auto change = mode_level_transition_.observe(coop, playable);
             if (change == ModeLevelTransition::Change::LeaveStory) {
                 mode_story_snapshot_.clear();
                 for (const auto& key : world_event_order_) {
