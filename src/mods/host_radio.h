@@ -54,7 +54,9 @@ inline bool radio_repeat_enabled(const SyncTable& table) { return radio_setting_
 // A missing bank or failed query must never be treated as a completed track.
 inline bool radio_observed_end(bool& seen_playing, const std::string& status) {
     if (status == "playing") { seen_playing = true; return false; }
-    const bool ended = status == "ended" && seen_playing;
+    // An unavailable poll provides no evidence that playback stopped.
+    if (status != "ended") return false;
+    const bool ended = seen_playing;
     seen_playing = false;
     return ended;
 }

@@ -402,6 +402,8 @@ To keep builds fast:
 
 ## Host soundtrack radio
 
+An unavailable status poll leaves the last observed playback state intact. The host advances only after a later poll explicitly reports that playback ended. Level changes and cutscenes clear that observation.
+
 The host can use the quick menu to advance or stop the radio. In chat, use `/radio list`, `/radio play <number>`, `/radio next`, `/radio stop`, or `/radio status`. Guests can inspect the list and status. The host broadcasts the selected track and a restart revision. Each client plays the cue from its installed game when it receives the change. Late joiners and level transitions start the track from the beginning.
 
 The host can enable sequential advancement with /radio auto on or the quick menu, and disable it with /radio auto off. The host advances after observing the sound play and then stop. The game reports sound-level playback, so another instance of the same sound can delay advancement. When the host confirms a track failed to load, automatic playback tries the next queued or selected track. It stops after every track has failed in that level. A manual selection or level change starts a fresh attempt. /radio shuffle on chooses a different random track for Next and automatic advancement. /radio repeat on replays the current track on automatic advancement; manual Next still skips it. Both settings can be turned off and are synchronized by the host.

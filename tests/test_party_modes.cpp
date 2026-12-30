@@ -2740,11 +2740,12 @@ void test_radio_auto_tick(Lobby& lobby) {
     game.radio_status = "unavailable";
     host_fx.radio_next_poll = {};
     tick();
-    REQUIRE(!host_fx.radio_seen_playing && radio_state(table) == original);
+    REQUIRE(host_fx.radio_seen_playing && radio_state(table) == original);
     game.radio_status = "ended";
     host_fx.radio_next_poll = {};
     tick();
-    REQUIRE(radio_state(table) == original);
+    REQUIRE(radio_track(radio_state(table)) == 2 && !host_fx.radio_seen_playing);
+    table.set("hostRadio", original);
     game.radio_status = "playing";
     host_fx.radio_next_poll = {};
     tick();
