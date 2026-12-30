@@ -272,6 +272,35 @@ static const char SHAKE_CHECK[] =
     "shake = 0 PsyLauncherTweaks = ',disable_camera_shake,' PsyLauncherRun()\n"
     "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 0, 'originally disabled stays disabled')\n";
 
+static const char SHAKE_SCALE_API[] =
+    "shake = 1 shakeLog = {}\n"
+    "function GetCameraShakeEnable() return shake end\n"
+    "function SetCameraShakeEnable(on) shake = on end\n"
+    "function CameraStartShakeRandom(s, p, ph, x, y, z) shakeLog.r = {s, p, ph, x, y, z} end\n"
+    "function CameraStartShakePeriodic(s, a, b, x, y, z, p) shakeLog.p = {s, a, b, x, y, z, p} end\n"
+    "function CameraStartShakeDriven(v) shakeLog.d = v end\n"
+    "function SetCameraShakeRandom(v) shakeLog.sr = v end\n"
+    "function SetCameraShakePeriodic(v) shakeLog.sp = v end\n";
+
+static const char SHAKE_SCALE_CHECK[] =
+    "expect(shake == 1, '50% keeps shake enabled')\n"
+    "CameraStartShakeRandom(2, 3, 4, 10, 20, 30)\n"
+    "expect(shakeLog.r[1] == 2 and shakeLog.r[4] == 5 and shakeLog.r[5] == 10 and shakeLog.r[6] == 15, 'random scaled')\n"
+    "CameraStartShakePeriodic(2, 1, 0, 8, 6, 4, 5)\n"
+    "expect(shakeLog.p[4] == 4 and shakeLog.p[5] == 3 and shakeLog.p[6] == 2 and shakeLog.p[7] == 5, 'periodic scaled')\n"
+    "CameraStartShakeDriven(6) expect(shakeLog.d == 3, 'driven scaled')\n"
+    "SetCameraShakeRandom(4) expect(shakeLog.sr == 2, 'set random scaled')\n"
+    "SetCameraShakePeriodic(8) expect(shakeLog.sp == 4, 'set periodic scaled')\n"
+    "shakeLog = {} PsyLauncherTweaks = ',camera_shake_0,' PsyLauncherRun()\n"
+    "expect(shake == 0, '0% disables engine shake')\n"
+    "CameraStartShakeRandom(2, 3, 4, 10, 20, 30) CameraStartShakeDriven(6)\n"
+    "expect(not shakeLog.r and not shakeLog.d, '0% suppresses start shakes')\n"
+    "SetCameraShakeRandom(4) SetCameraShakePeriodic(8)\n"
+    "expect(shakeLog.sr == 0 and shakeLog.sp == 0, '0% zeroes continuous shakes')\n"
+    "PsyLauncherTweaks = '' PsyLauncherRun() expect(shake == 1, 'default restores shake')\n"
+    "CameraStartShakeRandom(2, 3, 4, 10, 20, 30)\n"
+    "expect(shakeLog.r[4] == 10 and shakeLog.r[5] == 20 and shakeLog.r[6] == 30, 'default passes full shake')\n";
+
 static const char START_CAMERA_API[] =
     "kCAMERA_CHASE = 7 cameraCalls = 0 function SetCamera(mode) "
     "expect(mode == kCAMERA_CHASE, 'chase camera') cameraCalls = cameraCalls + 1 end\n"
@@ -581,6 +610,7 @@ int main(void) {
 
     scenario("all options", all, NULL, ALL_ON);
     scenario("camera shake", "disable_camera_shake", SHAKE_API, SHAKE_CHECK);
+    scenario("camera shake scale", "camera_shake_50", SHAKE_SCALE_API, SHAKE_SCALE_CHECK);
     scenario("ambient volume", "ambient_volume_50", AMBIENT_API, AMBIENT_CHECK);
     scenario("start menu camera", "fix_start_camera", START_CAMERA_API, START_CAMERA_CHECK);
     scenario("start menu camera disabled", "", START_CAMERA_API,

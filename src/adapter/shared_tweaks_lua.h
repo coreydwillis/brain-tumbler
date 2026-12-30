@@ -760,11 +760,66 @@ SoundVolumeCategory(6, percent / 100, 0)
 PsyCoopTweakAmbientAt = now
 end
 end
+function PsyCoopTweakWrapCameraShake()
+if PsyCoopTweakShakeWrapped then return end
+PsyCoopTweakShakeWrapped = 1
+local origRandom = CameraStartShakeRandom
+local origPeriodic = CameraStartShakePeriodic
+local origDriven = CameraStartShakeDriven
+local origSetRandom = SetCameraShakeRandom
+local origSetPeriodic = SetCameraShakePeriodic
+local scale = function()
+if PsyCoopTweakOn("disable_camera_shake") then return 0 end
+local pct = PsyCoopTweakNumber("camera_shake", 100)
+if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+return pct / 100
+end
+if type(origRandom) == "function" then
+CameraStartShakeRandom = function(secs, period, phase, x, y, z)
+local s = %scale()
+if s <= 0 then return end
+return %origRandom(secs, period, phase, (x or 0) * s, (y or 0) * s, (z or 0) * s)
+end
+end
+if type(origPeriodic) == "function" then
+CameraStartShakePeriodic = function(secs, a, b, x, y, z, period)
+local s = %scale()
+if s <= 0 then return end
+return %origPeriodic(secs, a, b, (x or 0) * s, (y or 0) * s, (z or 0) * s, period)
+end
+end
+if type(origDriven) == "function" then
+CameraStartShakeDriven = function(amount)
+local s = %scale()
+if s <= 0 then return end
+return %origDriven((amount or 0) * s)
+end
+end
+if type(origSetRandom) == "function" then
+SetCameraShakeRandom = function(amount)
+local s = %scale()
+if s <= 0 then return %origSetRandom(0) end
+return %origSetRandom((amount or 0) * s)
+end
+end
+if type(origSetPeriodic) == "function" then
+SetCameraShakePeriodic = function(amount)
+local s = %scale()
+if s <= 0 then return %origSetPeriodic(0) end
+return %origSetPeriodic((amount or 0) * s)
+end
+end
+end
 function PsyCoopTweakCameraShake()
+local pct = PsyCoopTweakNumber("camera_shake", 100)
+if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+if pct < 100 then
+PsyCoopTweakWrapCameraShake()
+end
 if not GetCameraShakeEnable or not SetCameraShakeEnable then
 return
 end
-if PsyCoopTweakOn("disable_camera_shake") then
+if PsyCoopTweakOn("disable_camera_shake") or pct == 0 then
 local enabled = GetCameraShakeEnable()
 if PsyCoopTweakOldCameraShake == nil then
 PsyCoopTweakOldCameraShake = enabled
