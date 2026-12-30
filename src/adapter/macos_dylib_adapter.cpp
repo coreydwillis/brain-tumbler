@@ -779,7 +779,7 @@ public:
     }
 
     // Whether the game's own pause menu or journal is open. False if this build's menu wasn't found.
-    bool is_game_menu_open() const {
+    bool is_game_menu_open() const override {
         if (!syms_.is_game_menu_active || !syms_.game_menu_offset || !syms_.game_app_slot || !*syms_.game_app_slot) return false;
         void* menu = *reinterpret_cast<void**>(reinterpret_cast<std::uint8_t*>(*syms_.game_app_slot) + syms_.game_menu_offset);
         return menu && syms_.is_game_menu_active(menu);

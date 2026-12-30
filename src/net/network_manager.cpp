@@ -1980,6 +1980,7 @@ void CoopNetworkManager::stop() {
     mode_reload_level_.clear();
     mode_reload_sec_ = 0.0f;
     mode_reload_saw_loading_ = false;
+    mode_reload_returning_ = false;
     world_events_.clear();
     world_event_order_.clear();
     unsent_world_events_.clear();
@@ -2308,13 +2309,31 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
     const std::string current_level = lua_ready ? normalize_observed_level(adapter.get_current_level_code()) : std::string{};
     // A same-map load does not change the level code. Wait for loading to finish
     // before running the normal level-entry cleanup and synchronization.
+    const auto reload_mode_map = [&](const std::string& level, bool returning) {
+        adapter.stage_story(returning ? mode_story_snapshot_ : std::vector<WorldEvent>{});
+        adapter.execute_game_lua("__psycoop_fresh_story = 1");
+        mode_reload_level_ = level;
+        mode_reload_sec_ = 0.0f;
+        mode_reload_saw_loading_ = false;
+        mode_reload_returning_ = returning;
+        mode_story_saved_ = true;  // Hold story events until the new level is ready.
+        local_state_valid_for_level_ = false;
+        warp_and_track_level(adapter, level);
+    };
     if (!mode_reload_level_.empty()) {
         mode_reload_sec_ += dt;
         if (!lua_ready || current_level.empty() || !loading_level_.empty()) mode_reload_saw_loading_ = true;
-        if (lua_ready && !current_level.empty() && loading_level_.empty() &&
-            (mode_reload_saw_loading_ || mode_reload_sec_ >= 1.5f)) {
+        if (lua_ready && !current_level.empty() && loading_level_.empty() && mode_reload_saw_loading_) {
             if (is_same_level(mode_reload_level_, current_level)) last_local_level_.clear();
             mode_reload_level_.clear();
+            if (mode_reload_returning_) {
+                mode_story_saved_ = false;
+                mode_story_snapshot_.clear();
+            }
+            mode_reload_returning_ = false;
+        } else if (lua_ready && !current_level.empty() && mode_reload_sec_ >= 3.0f &&
+                   !adapter.is_game_menu_open() && !adapter.is_in_cutscene()) {
+            reload_mode_map(mode_reload_level_, mode_reload_returning_);
         }
     }
     // A Co-op level can contain story gates. Reload it with a new game state when
@@ -2325,8 +2344,8 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
             const std::string& name = std::get<std::string>(*mode);
             const bool coop = name.empty() || name == "coop";
             const bool playable = !current_level.empty() && !is_intro_or_menu_level(current_level) &&
-                                  loading_level_.empty() &&
-                                  (!mode_level_transition_.needs_change(coop) || !adapter.is_in_cutscene());
+                                  loading_level_.empty() && (!mode_level_transition_.needs_change(coop) ||
+                                  (!adapter.is_game_menu_open() && !adapter.is_in_cutscene()));
             const auto change = mode_level_transition_.observe(coop, playable);
             if (change == ModeLevelTransition::Change::LeaveStory) {
                 mode_story_snapshot_.clear();
@@ -2335,24 +2354,9 @@ void CoopNetworkManager::tick(EngineAdapter& adapter, float dt_seconds) {
                     if (it != world_events_.end() && it->second.kind == WorldEventKind::SavedVar)
                         mode_story_snapshot_.push_back(it->second);
                 }
-                mode_story_saved_ = true;
-                adapter.stage_story({});
-                adapter.execute_game_lua("__psycoop_fresh_story = 1");
-                mode_reload_level_ = current_level;
-                mode_reload_sec_ = 0.0f;
-                mode_reload_saw_loading_ = false;
-                local_state_valid_for_level_ = false;
-                warp_and_track_level(adapter, current_level);
-            } else if (change == ModeLevelTransition::Change::ReturnToStory && mode_story_saved_) {
-                adapter.stage_story(mode_story_snapshot_);
-                adapter.execute_game_lua("__psycoop_fresh_story = 1");
-                mode_reload_level_ = current_level;
-                mode_reload_sec_ = 0.0f;
-                mode_reload_saw_loading_ = false;
-                local_state_valid_for_level_ = false;
-                warp_and_track_level(adapter, current_level);
-                mode_story_saved_ = false;
-                mode_story_snapshot_.clear();
+                reload_mode_map(current_level, false);
+            } else if (change == ModeLevelTransition::Change::ReturnToStory) {
+                reload_mode_map(current_level, true);
             }
         }
     }

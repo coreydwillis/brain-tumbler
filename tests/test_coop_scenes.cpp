@@ -36,7 +36,9 @@ using namespace psycoop;
 namespace {
 
 struct Game final : EngineAdapter {
-    std::string level = "STMU", next_level;
+    std::string level = "STMU";
+    mutable std::string next_level;
+    bool simulate_same_level_load = false, ignore_next_reload = false, menu_open = false;
     std::vector<std::string> log; // what the game was asked to do, in order
     std::function<void()> movie;
     bool in_scene = false;
@@ -56,7 +58,9 @@ struct Game final : EngineAdapter {
     void show_hud_message(const std::string& text) override { hud.push_back(text); }
     void shutdown() override {}
     std::string get_current_level_code() const override { return level; }
-    std::string get_next_level_code() const override { return next_level; }
+    std::string get_next_level_code() const override {
+        return simulate_same_level_load ? std::exchange(next_level, {}) : next_level;
+    }
     PlayerState read_local_player_state() const override { return state; }
     SavedProgression earned{}, applied{};
     std::vector<std::string> remote_items, remote_collectibles, applied_saved_vars;
@@ -90,7 +94,15 @@ struct Game final : EngineAdapter {
     std::vector<WorldEvent> drain_local_world_events() override { return std::exchange(events, {}); }
     bool is_lua_ready() const override { return true; }
     bool is_in_cutscene() const override { return in_scene; }
-    void warp_to_level(const std::string& l) override { log.push_back("load " + l); level = l; }
+    bool is_game_menu_open() const override { return menu_open; }
+    void warp_to_level(const std::string& l) override {
+        log.push_back("load " + l);
+        if (simulate_same_level_load && level == l) {
+            if (std::exchange(ignore_next_reload, false)) return;
+            next_level = l;
+        }
+        level = l;
+    }
     void stage_story(const std::vector<WorldEvent>& story) override {
         for (const auto& ev : story) log.push_back("save " + ev.key);
     }
@@ -137,6 +149,7 @@ void test_mode_map_reload() {
     guest.game.log.clear();
     host.game.applied_saved_vars.clear();
     guest.game.applied_saved_vars.clear();
+    host.game.simulate_same_level_load = guest.game.simulate_same_level_load = true;
     host.net.set_gamemode("freeroam");
     run({&host, &guest}, 100);
     for (auto* player : {&host, &guest}) {
@@ -153,6 +166,24 @@ void test_mode_map_reload() {
     for (auto* player : {&host, &guest}) {
         REQUIRE((player->game.log == Log{"save bSeen", "fresh", "load CAMA"}));
     }
+}
+
+void test_mode_map_reload_retry() {
+    Player host;
+    host.game.level = "CAMA";
+    host.net.set_gamemode("freeroam");
+    REQUIRE(host.net.start_host(0, "Raz"));
+    run({&host}, 100);
+    host.game.log.clear();
+    host.game.simulate_same_level_load = true;
+    host.game.menu_open = true;
+    host.net.set_gamemode("coop");
+    run({&host}, 100);
+    REQUIRE(host.game.log.empty());
+    host.game.menu_open = false;
+    host.game.ignore_next_reload = true;
+    run({&host}, 150);
+    REQUIRE((host.game.log == Log{"fresh", "load CAMA", "fresh", "load CAMA"}));
 }
 
 void test_new_story() {
@@ -1590,6 +1621,7 @@ int main() {
     test_aside();
     test_open_doors_keep_the_story();
     test_mode_map_reload();
+    test_mode_map_reload_retry();
     test_new_story();
     test_saved_story();
     test_join_during_movie();

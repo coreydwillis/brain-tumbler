@@ -312,6 +312,7 @@ public:
     }
     virtual bool is_in_hub_portal() const { return false; }
     virtual bool is_in_cutscene() const { return false; }
+    virtual bool is_game_menu_open() const { return false; }
 
     // Synchronize a Diablo-style player-dropped 3D Psychic Portal object in the current map
     virtual void sync_world_portal(std::uint8_t slot,
