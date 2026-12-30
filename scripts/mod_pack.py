@@ -209,7 +209,7 @@ def init_project(kind, mod_id, destination):
     metadata = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
     parse_manifest(metadata)
     template = LUA_TEMPLATE if kind == "lua" else MODE_TEMPLATE
-    # Escape underscores before hyphens so distinct IDs remain distinct in Lua.
+    # Keep generated names within runtime limits and separate from built-in modes.
     lua_id = "bt_" + hashlib.sha256(mod_id.encode("ascii")).hexdigest()[:20]
     source = template.format(name=name, description=description, lua_id=lua_id)
     root = Path(destination)
