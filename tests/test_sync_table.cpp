@@ -36,10 +36,12 @@ int main() {
     assert(radio_auto_enabled(host_table));
     bool seen_playing = false;
     assert(!radio_observed_end(seen_playing, "ended"));
-    assert(!radio_observed_end(seen_playing, "playing") && seen_playing);
     assert(!radio_observed_end(seen_playing, "unavailable") && !seen_playing);
-    assert(!radio_observed_end(seen_playing, "playing"));
+    assert(!radio_observed_end(seen_playing, "playing") && seen_playing);
+    assert(!radio_observed_end(seen_playing, "unavailable") && seen_playing);
+    assert(!radio_observed_end(seen_playing, "unavailable") && seen_playing);
     assert(radio_observed_end(seen_playing, "ended") && !seen_playing);
+    assert(!radio_observed_end(seen_playing, "ended"));
     assert(!radio_shuffle_enabled(host_table) && !radio_repeat_enabled(host_table));
     assert(!enqueue_radio_track(host_table, 0));
     assert(enqueue_radio_track(host_table, 5));
