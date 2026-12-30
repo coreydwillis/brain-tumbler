@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import shutil
 import stat
+import subprocess
+import sys
 from pathlib import Path
 
 from . import core
@@ -202,6 +204,33 @@ def backup_for_patch_104(
     return dest_root
 
 
+def apply_patch_104(
+    game_dir: Path,
+    patch_installer: Path,
+    backup_dir: Path | None = None,
+) -> Path:
+    """Back up the CD files and run the verified official Windows patch wizard.
+
+    The wizard controls its destination. Select game_dir in the wizard.
+    A failed or cancelled installation leaves the backup available for recovery.
+    """
+    if sys.platform != "win32":
+        raise ValueError("The official patch installer requires Windows.")
+    game_dir = game_dir.resolve()
+    patch_installer = patch_installer.absolute()
+    backup = backup_for_patch_104(game_dir, patch_installer, backup_dir)
+    if not core.is_official_patch_104(patch_installer):
+        raise ValueError(f"Patch verification failed. Backup is at {backup}.")
+    print(f"Backup created: {backup}", flush=True)
+    print(f"Select this game directory in the patch wizard: {game_dir}", flush=True)
+    result = subprocess.run([str(patch_installer)], cwd=game_dir, check=False)
+    if result.returncode != 0:
+        raise ValueError(f"Patch installer exited with code {result.returncode}. Backup is at {backup}.")
+    if core.detect_windows_exe_variant(game_dir) != "cd_104":
+        raise ValueError(f"Patch 1.04 was not detected in the selected game directory. Backup is at {backup}.")
+    return backup
+
+
 def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
     """Verify backup manifest hashes and restore backed-up files into game_dir."""
     _reject_link_components(game_dir)
@@ -309,6 +338,11 @@ def main(argv: list[str] | None = None) -> int:
     p_backup.add_argument("patch_installer", type=Path)
     p_backup.add_argument("--out", type=Path, default=None, help="Backup folder (default: <game_dir>/brain_tumbler_backup_unpatched).")
 
+    p_apply = sub.add_parser("apply", help="Back up the CD files and run the verified official patch wizard on Windows.")
+    p_apply.add_argument("game_dir", type=Path)
+    p_apply.add_argument("patch_installer", type=Path)
+    p_apply.add_argument("--out", type=Path, default=None, help="Backup folder (default: <game_dir>/brain_tumbler_backup_unpatched).")
+
     p_restore = sub.add_parser("restore", help="Restore a verified unpatched PC CD backup.")
     p_restore.add_argument("game_dir", type=Path)
     p_restore.add_argument("backup_dir", type=Path)
@@ -338,6 +372,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "backup":
             dest = backup_for_patch_104(args.game_dir, args.patch_installer, args.out)
             print(f"Backup created: {dest}")
+            return 0
+        if args.cmd == "apply":
+            dest = apply_patch_104(args.game_dir, args.patch_installer, args.out)
+            print(f"Patch 1.04 detected. Backup: {dest}")
             return 0
         if args.cmd == "restore":
             restored = restore_unpatched_backup(args.game_dir, args.backup_dir)
