@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import stat
 from pathlib import Path
 
 from . import core
@@ -58,8 +59,27 @@ PATCH_104_FILES: tuple[str, ...] = (
 )
 
 
+def _is_link_or_reparse(path: Path) -> bool:
+    """Detect links and Windows reparse points, including directory junctions."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return (stat.S_ISLNK(info.st_mode)
+            or bool(getattr(info, "st_file_attributes", 0)
+                    & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)))
+
+
+def _reject_link_components(path: Path) -> None:
+    absolute = path.absolute()
+    for component in (*reversed(absolute.parents), absolute):
+        if _is_link_or_reparse(component):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {component}")
+
+
 def _safe_child(root: Path, rel: str) -> Path:
     """Resolve rel inside root and reject absolute, escaping, or symlinked paths."""
+    _reject_link_components(root)
     rel_path = Path(rel)
     if rel_path.is_absolute():
         raise ValueError(f"Path must be relative: {rel}")
@@ -71,12 +91,22 @@ def _safe_child(root: Path, rel: str) -> Path:
         if part == "..":
             raise ValueError(f"Path escapes target directory: {rel}")
         cur = cur / part
-        if cur.is_symlink():
-            raise ValueError(f"Refusing to follow symlink component: {cur}")
+        if _is_link_or_reparse(cur):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {cur}")
     candidate = cur.resolve()
     if resolved_root not in candidate.parents:
         raise ValueError(f"Path escapes target directory: {rel}")
     return candidate
+
+
+def _require_writable_file(path: Path) -> None:
+    """Reject existing destinations that could redirect a copy via a hard link."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        raise ValueError(f"Restore destination must be a regular, unlinked file: {path}")
 
 
 def _find_case_insensitive(base: Path, rel: str) -> Path | None:
@@ -84,19 +114,38 @@ def _find_case_insensitive(base: Path, rel: str) -> Path | None:
     resolved_base = base.resolve()
     cur = base
     for part in Path(rel).parts:
-        if not cur.is_dir() or cur.is_symlink():
+        if not cur.is_dir() or _is_link_or_reparse(cur):
             return None
         match = next((p for p in cur.iterdir() if p.name.lower() == part.lower()), None)
         if match is None:
             return None
-        if match.is_symlink():
-            raise ValueError(f"Refusing to follow symlink component: {match}")
+        if _is_link_or_reparse(match):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {match}")
         cur = match
     if not cur.is_file():
         return None
     if resolved_base not in cur.resolve().parents:
         raise ValueError(f"Path escapes target directory: {rel}")
     return cur
+
+
+def _case_insensitive_child(root: Path, rel: str) -> Path:
+    """Resolve existing spelling for a destination, including missing files."""
+    _safe_child(root, rel)
+    cur = root
+    for part in Path(rel).parts:
+        if cur.exists():
+            if not cur.is_dir():
+                raise ValueError(f"Expected a directory: {cur}")
+            matches = [p for p in cur.iterdir() if p.name.casefold() == part.casefold()]
+            if len(matches) > 1:
+                raise ValueError(f"Ambiguous path component {part} in {cur}")
+            cur = matches[0] if matches else cur / part
+        else:
+            cur = cur / part
+        if _is_link_or_reparse(cur):
+            raise ValueError(f"Refusing to follow symlink or reparse point: {cur}")
+    return _safe_child(root, str(cur.relative_to(root)))
 
 
 def backup_for_patch_104(
@@ -125,6 +174,7 @@ def backup_for_patch_104(
             raise FileNotFoundError(f"Expected patch 1.04 target missing from game_dir: {rel}")
         sources.append((rel, src))
 
+    _reject_link_components(dest_root)
     dest_root.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, str] = {}
     for rel, src in sources:
@@ -154,21 +204,38 @@ def backup_for_patch_104(
 
 def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
     """Verify backup manifest hashes and restore backed-up files into game_dir."""
-    manifest_path = backup_dir / "manifest.json"
+    _reject_link_components(game_dir)
+    _reject_link_components(backup_dir)
+    if not game_dir.is_dir():
+        raise FileNotFoundError(f"Missing game directory: {game_dir}")
+    if game_dir.resolve() == backup_dir.resolve():
+        raise ValueError("Game and backup directories must differ.")
+    manifest_path = _safe_child(backup_dir, "manifest.json")
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing backup manifest: {manifest_path}")
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid backup manifest.")
+    if (data.get("source_exe_sha256") != core.PC_CD_UNPATCHED_EXE_SHA256
+            or data.get("patch_installer_sha256") != core.OFFICIAL_PATCH_104_SHA256):
+        raise ValueError("Backup manifest does not identify the verified PC CD and patch.")
     files = data.get("files")
-    if not isinstance(files, dict) or not files:
-        raise ValueError("Backup manifest contains no files.")
+    if not isinstance(files, dict) or set(files) != set(PATCH_104_FILES):
+        raise ValueError("Backup manifest must contain exactly the patch 1.04 file set.")
+    if files["Psychonauts.exe"] != core.PC_CD_UNPATCHED_EXE_SHA256:
+        raise ValueError("Backup manifest has an unexpected executable hash.")
+    if core.detect_windows_exe_variant(game_dir) not in ("cd_104", "cd_unpatched"):
+        raise ValueError("Restore requires a verified PC CD installation.")
 
     # Verify every file before modifying game_dir.
     verified: list[tuple[str, Path, Path]] = []
     for rel, expected_sha in files.items():
-        if not isinstance(rel, str) or not isinstance(expected_sha, str):
+        if (not isinstance(expected_sha, str) or len(expected_sha) != 64
+                or any(c not in "0123456789abcdef" for c in expected_sha)):
             raise ValueError("Invalid entry in backup manifest.")
         src = _safe_child(backup_dir, rel)
-        dst = _safe_child(game_dir, rel)
+        dst = _case_insensitive_child(game_dir, rel)
+        _require_writable_file(dst)
         if not src.is_file():
             raise FileNotFoundError(f"Backed-up file missing: {src}")
         if core._sha256_file(src) != expected_sha:
@@ -194,6 +261,7 @@ def install_majesco_logo(cd_dir: Path, target_dir: Path) -> Path:
         raise ValueError("Source MajescoLogo.bik is not a valid Bink 1 (BIKi) video file.")
 
     dst = _safe_child(target_dir, MAJESCO_LOGO_RELPATH)
+    _require_writable_file(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
     return dst
