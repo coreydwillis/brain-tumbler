@@ -855,8 +855,16 @@ end
 function PsyMuseumHasGallery()
   for i, place in {"WorkResource/", "Resources/WorkResource/"} do
     for j, folder in {"PCLevelPackFiles", "MacLevelPackFiles", "LevelPackFiles"} do
-      local file = openfile and openfile(place .. folder .. "/brain-tumbler-MUSGALLERY.txt", "rb")
-      if file then closefile(file) return 1 end
+      local base = place .. folder .. "/"
+      local manifest = openfile and openfile(base .. "brain-tumbler-MUSGALLERY.txt", "rb")
+      if manifest then
+        closefile(manifest)
+        local level = openfile(base .. "MUSGALLERY.ppf", "rb")
+        local audio = openfile(base .. "MUSGALLERY.apf", "rb")
+        if level then closefile(level) end
+        if audio then closefile(audio) end
+        if level and audio then return 1 end
+      end
     end
   end
 end

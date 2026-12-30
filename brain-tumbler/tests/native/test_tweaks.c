@@ -717,10 +717,12 @@ int main(void) {
              "expect(made == 8 and getn(PsyMuseumStands[1].pages) == 5, 'as many secrets as there is room for')\n");
     visit();
     scenario_with("prototype gallery", "cut_level_museum", MUSEUM_BEFORE, TALK,
-             "function openfile(name) if name == 'WorkResource/PCLevelPackFiles/brain-tumbler-MUSGALLERY.txt' then return 1 end end\n"
+             "function openfile(name) if name == 'WorkResource/PCLevelPackFiles/brain-tumbler-MUSGALLERY.txt' or name == 'WorkResource/PCLevelPackFiles/MUSGALLERY.ppf' or name == 'WorkResource/PCLevelPackFiles/MUSGALLERY.apf' then return 1 end end\n"
              "function closefile() end function SetPhysicsFlag() end function SetScale() end\n"
              "function CheckForCollision(x1, y1, z1, x2, y2, z2)\n"
              "  if x1 == x2 and z1 == z2 and y1 > 0 and y2 < 0 then return 1, x1, 0, z1, 0, 1, 0 end return 0 end\n"
+             "local complete = openfile function openfile(name) if name == 'WorkResource/PCLevelPackFiles/brain-tumbler-MUSGALLERY.txt' then return 1 end end\n"
+             "expect(not PsyMuseumHasGallery(), 'an incomplete gallery stays hidden') openfile = complete\n"
              "arrive('CALI') ticks(2) expect(stands.PsyMuseumGalleryDoor, 'the gallery has a door in the lodge')\n"
              "stands.PsyMuseumGalleryDoor:onItem('') expect(count('load MUSGALLERY') == 1, 'the door opens the gallery')\n"
              "px, py, pz = 0, 0, 0 arrive('MUSG') ticks(4)\n"
