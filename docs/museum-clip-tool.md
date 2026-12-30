@@ -2,16 +2,17 @@
 
 The clip tool prepares authorized video for the Museum TV texture work.
 It records the YouTube source URL and time range in a local manifest.
-With a URL alone, it uses yt-dlp to download the requested video-only section
-to a temporary directory. Use it only for videos you have permission to use.
-No media is uploaded. Supply `--source` to work entirely offline.
+Supply `--source` to work entirely offline. To download a video-only section
+with yt-dlp, explicitly pass `--confirm-download-permission` after obtaining
+the necessary permission from YouTube and the rights holder. No media is uploaded.
 
-Install FFmpeg and FFprobe, and install yt-dlp for URL input. Run from the
+Install FFmpeg and FFprobe, and install yt-dlp only for authorized URL downloads. Run from the
 repository root.
 
 ```sh
 python scripts/museum_clip.py --url "https://youtu.be/abcdefghijk" \
-  --start 00:12.5 --stop 00:17.5 --output "/path/outside/repository/museum-clip"
+  --confirm-download-permission --start 00:12.5 --stop 00:17.5 \
+  --output "/path/outside/repository/museum-clip"
 ```
 
 For an authorized local file, including optional audio, use
