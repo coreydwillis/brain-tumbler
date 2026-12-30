@@ -2255,6 +2255,15 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 0).bank == "bvvoice");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 6).cue == "BVDA006DA");
         PSY_CHECK(emote_anim_ticks("anims/dogen/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 1) == "anims/dogen/celebrate.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 7) == "anims/dogen/celebrate.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 3) == "anims/dogen/treemad.jan");
+        PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 5) == "anims/dogen/cower1.jan");
+        PSY_CHECK(emote_anim_ticks("anims/dogen/treemad.jan") == 140);
+        PSY_CHECK(emote_anim_ticks("anims/dogen/cower1.jan") == 105);
+        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/fldancer_dance.jan") == 122);
+        PSY_CHECK(emote_anim_ticks("anims/milladancers/dancer_cheering_extended.jan") == 100);
+        PSY_CHECK(emote_anim_ticks("anims/milla/milla_psi_confusion.jan") == 90);
         PSY_CHECK(emote_anim_ticks("anims/campkids/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         // Without a line that fits, a character makes a sound instead of saying something else
         const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");

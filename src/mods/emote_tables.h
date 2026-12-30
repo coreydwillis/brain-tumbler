@@ -201,6 +201,13 @@ inline constexpr int emote_anim_ticks(std::string_view anim) {
     if (anim == "anims/dartnew/idle_bowandwave.jan") return 170;
     if (anim == "anims/dogen/psycoop_wave.jan") return 170;
     if (anim == "anims/campkids/psycoop_wave.jan") return 170;
+    // Dogen's taunt and cower run longer than the default emote window.
+    if (anim == "anims/dogen/treemad.jan") return 140;
+    if (anim == "anims/dogen/cower1.jan") return 105;
+    // The flamenco dance has 234 frames. Let the full routine play.
+    if (anim == "anims/flamencodancer/fldancer_dance.jan") return 122;
+    if (anim == "anims/milladancers/dancer_cheering_extended.jan") return 100;
+    if (anim == "anims/milla/milla_psi_confusion.jan") return 90;
     if (anim == "anims/dartnew/victorydance.jan") return 178;
     return 66;
 }
