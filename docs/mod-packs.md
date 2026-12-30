@@ -1,7 +1,36 @@
 # Mod pack authoring
 
 The offline mod pack tool validates, exports and installs Lua source packs.
-Launcher import and Mod Studio integration remain separate work.
+Launcher import and the graphical Mod Studio remain separate work.
+
+Create an editable starter project with either template:
+
+~~~text
+python scripts/mod_pack.py init lua camp-greeter path/to/camp-greeter
+python scripts/mod_pack.py init mode touch-rush path/to/touch-rush
+~~~
+
+The destination must be a new directory. The Lua template adds a chat command.
+The mode template awards a point for touching another player, with a one-second
+cooldown per player. Edit main.lua and manifest.json, then validate the project
+and use the pack command below to export it. Template IDs use up to 24 lowercase letters,
+digits, underscores or hyphens and must begin with a letter or digit.
+Generated Lua identifiers use a `bt_` prefix and 20 hexadecimal characters
+from the SHA-256 hash of the template ID. They stay within runtime limits
+and avoid collisions with built-in mode names. Edit the generated names if desired.
+
+To check a project and stage it in a separate test mods directory, run
+
+~~~text
+python scripts/mod_pack.py validate-project path/to/touch-rush
+python scripts/mod_pack.py stage path/to/touch-rush path/to/test-mods
+~~~
+
+Validation checks the pack and current runtime restrictions without writing
+files. Staging installs into the directory you specify and refuses to replace
+an existing mod. Set `BRAIN_TUMBLER_MODS_DIR` to the absolute path of that
+directory in the environment used to launch the game. The commands do not start
+the game or change launcher settings. Close the game before changing test mods.
 
 A source folder contains a root manifest.json and main.lua. Additional .txt or
 .md documentation may be included in subdirectories. The exporter can include
@@ -37,6 +66,8 @@ python scripts/mod_pack.py install sample-mode.zip path/to/brain_tumbler_mods
 python scripts/mod_pack.py list path/to/brain_tumbler_mods
 python scripts/mod_pack.py disable path/to/brain_tumbler_mods sample-mode
 python scripts/mod_pack.py enable path/to/brain_tumbler_mods sample-mode
+python scripts/mod_pack.py update sample-mode-new.zip path/to/brain_tumbler_mods path/to/mod-backups
+python scripts/mod_pack.py remove path/to/brain_tumbler_mods sample-mode path/to/mod-backups
 ~~~
 
 The exporter refuses to overwrite an existing archive. Validation checks the
@@ -48,8 +79,13 @@ executable files, encrypted entries and paths outside the pack are rejected.
 Installation uses the same validation and creates a new directory named after
 the pack ID in the supplied mods directory. The game discovers the pack after
 all files have been written. Existing packs and loose mods with the same name
-are preserved. Remove an installed pack by moving its directory out of the
-mods directory while the game is closed.
+are preserved. Close the game before updating or removing a pack. Updates
+validate the replacement, retain the previous pack in the backup directory,
+and preserve the enabled or disabled state. Removal moves the entire pack
+to a new backup directory and prints its location. Use a backup directory
+outside the mods directory on the same filesystem. Local edits remain in the
+backup. To restore one, move its inner pack directory back into the mods
+directory after removing any conflicting pack.
 
 The list and toggle commands recognize installed packs by their manifest.
 Disabling renames the pack's entry point, and enabling restores it. Close the

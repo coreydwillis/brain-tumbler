@@ -30,6 +30,128 @@ def archive(extra=(), metadata=None, main=b"print('hello')"):
 
 
 class ModPackTests(unittest.TestCase):
+    def test_template_ids_generate_distinct_lua_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for kind in ("lua", "mode"):
+                sources = []
+                for mod_id in ("touch-rush", "touch_rush", "touch_hrush"):
+                    project = root / (kind + mod_id)
+                    packs.init_project(kind, mod_id, project)
+                    sources.append((project / "main.lua").read_text(encoding="utf-8"))
+                self.assertEqual(len(set(sources)), 3)
+                for source in sources:
+                    self.assertIn("bt_", source)
+                    self.assertNotIn("touch-rush", source)
+
+    def test_update_preserves_disabled_state_and_backs_up_local_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods, backups = root / "project", root / "mods", root / "backups"
+            packs.init_project("lua", "sample", project)
+            first, second = root / "first.zip", root / "second.zip"
+            packs.pack(project, first)
+            packs.install(first, mods)
+            packs.set_enabled(mods, "sample", False)
+            (mods / "sample" / "local.txt").write_text("local changes", encoding="utf-8")
+            (project / "main.lua").write_text("return 42", encoding="utf-8")
+            packs.pack(project, second)
+            manifest, saved = packs.update_pack(second, mods, backups)
+            self.assertEqual(manifest["id"], "sample")
+            self.assertEqual((saved / "local.txt").read_text(encoding="utf-8"), "local changes")
+            self.assertTrue((saved / "main.lua.disabled").exists())
+            self.assertEqual((mods / "sample" / "main.lua.disabled").read_text(encoding="utf-8"), "return 42")
+            self.assertFalse((mods / "sample" / "main.lua").exists())
+            removed = packs.remove_pack(mods, "sample", backups)
+            self.assertTrue((removed / "main.lua.disabled").exists())
+            self.assertEqual(packs.installed_packs(mods), [])
+
+    def test_update_rolls_back_and_remove_rejects_nested_backup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods, backups = root / "project", root / "mods", root / "backups"
+            packs.init_project("mode", "sample", project)
+            archive_path = root / "sample.zip"
+            packs.pack(project, archive_path)
+            packs.install(archive_path, mods)
+            original = (mods / "sample" / "main.lua").read_bytes()
+            with self.assertRaises(packs.PackError):
+                packs.remove_pack(mods, "sample", mods / "backups")
+            rename = Path.rename
+
+            def fail_publish(path, target):
+                if path.name == "sample" and path.parent.name.startswith(".brain-tumbler-stage-"):
+                    raise OSError("publish failed")
+                return rename(path, target)
+
+            with patch.object(Path, "rename", fail_publish):
+                with self.assertRaisesRegex(OSError, "publish failed"):
+                    packs.update_pack(archive_path, mods, backups)
+            self.assertEqual((mods / "sample" / "main.lua").read_bytes(), original)
+            self.assertEqual(list(backups.iterdir()), [])
+
+    def test_project_validation_and_staging(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods = root / "project", root / "test-mods"
+            packs.init_project("mode", "sample-mode", project)
+            before = {p.name: p.read_bytes() for p in project.iterdir()}
+            self.assertEqual(packs.validate_project(project)["id"], "sample-mode")
+            self.assertFalse(mods.exists())
+            with self.assertRaises(packs.PackError):
+                packs.stage_project(project, project / "test-mods")
+            self.assertEqual(packs.stage_project(project, mods)["id"], "sample-mode")
+            self.assertEqual((mods / "sample-mode" / "main.lua").read_bytes(), before["main.lua"])
+            self.assertEqual({p.name: p.read_bytes() for p in project.iterdir()}, before)
+            with self.assertRaises(packs.PackError):
+                packs.stage_project(project, mods)
+            self.assertEqual((mods / "sample-mode" / "main.lua").read_bytes(), before["main.lua"])
+
+    def test_project_validation_rejects_runtime_incompatibility(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project, mods = root / "project", root / "test-mods"
+            packs.init_project("lua", "sample", project)
+            (project / "helper.lua").write_text("return 1", encoding="utf-8")
+            with self.assertRaises(packs.PackError):
+                packs.validate_project(project)
+            with self.assertRaises(packs.PackError):
+                packs.stage_project(project, mods)
+            self.assertFalse(mods.exists())
+
+    def test_init_templates_export_and_install(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for kind in ("lua", "mode"):
+                project = root / kind
+                manifest_data = packs.init_project(kind, "test-" + kind, project)
+                self.assertEqual(manifest_data["id"], "test-" + kind)
+                source = (project / "main.lua").read_text(encoding="utf-8")
+                self.assertIn("hook_chat_command" if kind == "lua" else "register_mode", source)
+                archive_path = root / (kind + ".zip")
+                packs.pack(project, archive_path)
+                self.assertEqual(packs.install(archive_path, root / "mods")["id"], "test-" + kind)
+                with self.assertRaises(FileExistsError):
+                    packs.init_project(kind, "test-" + kind, project)
+            import hashlib
+            expected = "bt_" + hashlib.sha256(b"test-mode").hexdigest()[:20]
+            self.assertIn(f'id = "{expected}"', (root / "mode/main.lua").read_text(encoding="utf-8"))
+            for mod_id in ("coop", "hunt", "a" + "_" * 23, "a" + "-" * 23):
+                project = root / ("boundary-" + mod_id)
+                packs.init_project("mode", mod_id, project)
+                identifier = "bt_" + hashlib.sha256(mod_id.encode("ascii")).hexdigest()[:20]
+                self.assertLessEqual(len(identifier), 24)
+                self.assertIn(f'id = "{identifier}"', (project / "main.lua").read_text(encoding="utf-8"))
+
+    def test_init_rejects_invalid_ids_and_kinds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "project"
+            for kind, mod_id in (("other", "valid"), ("lua", "../bad"), ("mode", "con"),
+                                 ("mode", "a" * 25), ("lua", "Upper")):
+                with self.subTest(kind=kind, mod_id=mod_id), self.assertRaises(packs.PackError):
+                    packs.init_project(kind, mod_id, target)
+                self.assertFalse(target.exists())
+
     def test_list_and_toggle_installed_packs(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

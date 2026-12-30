@@ -1,5 +1,6 @@
 """Validate, export and install Brain Tumbler Lua mod packs locally."""
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import sys
+import tempfile
 import zipfile
 
 MAX_FILES = 512
@@ -18,6 +20,50 @@ MAX_RUNTIME_MOD = 256 * 1024  # LuaModHost::kMaxModFileBytes
 RESERVED = {"con", "prn", "aux", "nul"} | {
     f"{prefix}{n}" for prefix in ("com", "lpt") for n in range(1, 10)
 }
+
+LUA_TEMPLATE = '''-- name: {name}
+-- description: {description}
+-- version: 1.0
+
+hook_chat_command("hello_{lua_id}", "Say hello", function(_arg)
+    psy_chat_local("Hello from {name}!")
+    return true
+end)
+'''
+
+MODE_TEMPLATE = '''-- name: {name}
+-- description: {description}
+-- version: 1.0
+
+local cooldowns = {{}}
+
+register_mode({{
+    id = "{lua_id}",
+    name = "{name}",
+    description = "{description}",
+    round_time = 120,
+    score_goal = 10,
+    min_players = 2,
+    on_start = function()
+        cooldowns = {{}}
+        psy_set_mode_text("Touch other players to score!")
+    end,
+    on_tick = function(dt)
+        for player, remaining in pairs(cooldowns) do
+            cooldowns[player] = math.max(0, remaining - dt)
+        end
+    end,
+    on_touch = function(player, _other)
+        if (cooldowns[player] or 0) <= 0 then
+            psy_add_score(player, 1)
+            cooldowns[player] = 1
+        end
+    end,
+    on_end = function()
+        cooldowns = {{}}
+    end,
+}})
+'''
 
 
 class PackError(ValueError):
@@ -147,7 +193,50 @@ def is_link_or_reparse(path):
     return path.is_symlink() or bool(getattr(path.lstat(), "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
 
 
-def pack(folder, destination):
+def init_project(kind, mod_id, destination):
+    """Create a new editable project from the supported starter templates."""
+    if kind not in ("lua", "mode"):
+        raise PackError("Template must be lua or mode")
+    if not isinstance(mod_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,23}", mod_id):
+        raise PackError("Template ID must contain 1-24 lowercase letters, digits, underscores or hyphens")
+    safe_parts(mod_id)
+    name = mod_id.replace("-", " ").replace("_", " ").title()
+    if not name.strip():
+        raise PackError("Template name is empty")
+    description = "A local Lua mod" if kind == "lua" else "Touch other players to score"
+    manifest = {"formatVersion": 1, "id": mod_id, "name": name, "version": "1.0",
+                "description": description, "clientRequired": False}
+    metadata = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+    parse_manifest(metadata)
+    template = LUA_TEMPLATE if kind == "lua" else MODE_TEMPLATE
+    # Keep generated names within runtime limits and separate from built-in modes.
+    lua_id = "bt_" + hashlib.sha256(mod_id.encode("ascii")).hexdigest()[:20]
+    source = template.format(name=name, description=description, lua_id=lua_id)
+    root = Path(destination)
+    root.mkdir()  # Never overwrite an existing project.
+    written = []
+    try:
+        for filename, content in (("manifest.json", metadata), ("main.lua", source.encode("utf-8"))):
+            path = root / filename
+            with path.open("xb") as stream:
+                written.append(path)
+                stream.write(content)
+    except BaseException:
+        for path in reversed(written):
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        try:
+            root.rmdir()
+        except OSError:
+            pass
+        raise
+    return manifest
+
+
+def build_project(folder):
+    """Build and validate a project in memory without changing the source."""
     root = Path(folder)
     if not root.is_dir() or is_link_or_reparse(root):
         raise PackError("Source must be a directory, not a link")
@@ -173,8 +262,13 @@ def pack(folder, destination):
                 archive.writestr(path.relative_to(root).as_posix(), path.read_bytes())
     buffer.seek(0)
     manifest = validate(buffer)
+    return buffer.getvalue(), manifest
+
+
+def pack(folder, destination):
+    data, manifest = build_project(folder)
     with Path(destination).open("xb") as out:
-        out.write(buffer.getvalue())
+        out.write(data)
     return manifest
 
 
@@ -182,6 +276,11 @@ def install(source, mods_dir):
     """Install a validated pack into the runtime's mods directory without replacing anything."""
     with Path(source).open("rb") as stream:
         data = stream.read(MAX_ARCHIVE + 1)
+    return install_data(data, mods_dir)
+
+
+def check_runtime_pack(data):
+    """Check the additional constraints imposed by the current Lua runtime."""
     if len(data) > MAX_ARCHIVE:
         raise PackError("Archive exceeds size limit")
     manifest = validate(io.BytesIO(data))
@@ -203,6 +302,26 @@ def install(source, mods_dir):
             key, colon, value = line[2:].lstrip(" \t").partition(":")
             if colon and key.lower() in ("requires", "incompatible") and value.strip():
                 raise PackError("Lua compatibility headers need checks before installation")
+    return manifest
+
+
+def validate_project(folder):
+    data, _ = build_project(folder)
+    return check_runtime_pack(data)
+
+
+def stage_project(folder, mods_dir):
+    """Install a project into an explicitly chosen test mods directory."""
+    project = Path(folder).resolve()
+    destination = Path(mods_dir).resolve()
+    if destination == project or project in destination.parents:
+        raise PackError("Test mods directory must be outside the project")
+    data, _ = build_project(folder)
+    return install_data(data, mods_dir)
+
+
+def install_data(data, mods_dir):
+    manifest = check_runtime_pack(data)
 
     root = Path(mods_dir)
     root.mkdir(parents=True, exist_ok=True)
@@ -304,6 +423,72 @@ def set_enabled(mods_dir, mod_id, enabled):
     source.rename(target)
 
 
+def recognized_pack(mods_dir, mod_id):
+    if not isinstance(mod_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", mod_id):
+        raise PackError("Invalid pack ID")
+    for manifest, active in installed_packs(mods_dir):
+        if manifest["id"] == mod_id:
+            return Path(mods_dir) / mod_id, active
+    raise PackError(f"Pack not found or invalid: {mod_id}")
+
+
+def backup_pack(folder, backup_dir):
+    """Move the complete pack to a new backup directory on the same filesystem."""
+    root = folder.parent.resolve()
+    requested = Path(backup_dir)
+    if (requested.exists() or requested.is_symlink()) and is_link_or_reparse(requested):
+        raise PackError("Backup directory must not be a link")
+    backup_root = requested.resolve()
+    if backup_root == root or root in backup_root.parents:
+        raise PackError("Backup directory must be outside the mods directory")
+    backup_root.mkdir(parents=True, exist_ok=True)
+    container = Path(tempfile.mkdtemp(prefix=folder.name + "-", dir=backup_root))
+    saved = container / folder.name
+    try:
+        folder.rename(saved)
+    except BaseException:
+        container.rmdir()
+        raise
+    return saved
+
+
+def remove_pack(mods_dir, mod_id, backup_dir):
+    folder, _ = recognized_pack(mods_dir, mod_id)
+    return backup_pack(folder, backup_dir)
+
+
+def update_pack(source, mods_dir, backup_dir):
+    """Validate and stage an update, retaining the previous pack as a backup."""
+    with Path(source).open("rb") as stream:
+        data = stream.read(MAX_ARCHIVE + 1)
+    manifest = check_runtime_pack(data)
+    folder, active = recognized_pack(mods_dir, manifest["id"])
+    root = Path(mods_dir)
+    with tempfile.TemporaryDirectory(prefix=".brain-tumbler-stage-", dir=root) as temp:
+        install_data(data, temp)
+        staged = Path(temp) / manifest["id"]
+        if not active:
+            (staged / "main.lua").rename(staged / "main.lua.disabled")
+        saved = backup_pack(folder, backup_dir)
+        try:
+            if folder.exists() or folder.is_symlink():
+                raise PackError("Pack destination was recreated during update")
+            staged.rename(folder)
+        except BaseException as exc:
+            try:
+                if folder.exists() or folder.is_symlink():
+                    raise OSError("pack destination already exists")
+                saved.rename(folder)
+            except OSError as restore_error:
+                raise PackError(f"Update failed. Previous pack is at {saved}: {restore_error}") from exc
+            try:
+                saved.parent.rmdir()
+            except OSError:
+                pass
+            raise
+    return manifest, saved
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -312,9 +497,26 @@ def main():
     export = commands.add_parser("pack")
     export.add_argument("folder", type=Path)
     export.add_argument("output", type=Path)
+    init = commands.add_parser("init")
+    init.add_argument("kind", choices=("lua", "mode"))
+    init.add_argument("id")
+    init.add_argument("folder", type=Path)
+    project_check = commands.add_parser("validate-project")
+    project_check.add_argument("folder", type=Path)
+    stage = commands.add_parser("stage")
+    stage.add_argument("folder", type=Path)
+    stage.add_argument("mods_dir", type=Path)
     local = commands.add_parser("install")
     local.add_argument("archive", type=Path)
     local.add_argument("mods_dir", type=Path)
+    update = commands.add_parser("update")
+    update.add_argument("archive", type=Path)
+    update.add_argument("mods_dir", type=Path)
+    update.add_argument("backup_dir", type=Path)
+    remove = commands.add_parser("remove")
+    remove.add_argument("mods_dir", type=Path)
+    remove.add_argument("id")
+    remove.add_argument("backup_dir", type=Path)
     listing = commands.add_parser("list")
     listing.add_argument("mods_dir", type=Path)
     for command in ("enable", "disable"):
@@ -331,7 +533,20 @@ def main():
             set_enabled(args.mods_dir, args.id, args.command == "enable")
             print(f"{args.command.capitalize()}: {args.id}")
             return 0
-        if args.command == "validate":
+        if args.command == "remove":
+            print(f"Removed to backup: {remove_pack(args.mods_dir, args.id, args.backup_dir)}")
+            return 0
+        if args.command == "update":
+            manifest, saved = update_pack(args.archive, args.mods_dir, args.backup_dir)
+            print(f"Updated {manifest['id']}. Previous pack: {saved}")
+            return 0
+        if args.command == "init":
+            manifest = init_project(args.kind, args.id, args.folder)
+        elif args.command == "validate-project":
+            manifest = validate_project(args.folder)
+        elif args.command == "stage":
+            manifest = stage_project(args.folder, args.mods_dir)
+        elif args.command == "validate":
             manifest = validate(args.archive)
         elif args.command == "pack":
             manifest = pack(args.folder, args.output)
@@ -340,7 +555,7 @@ def main():
     except (PackError, OSError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    action = "Installed" if args.command == "install" else "Valid pack"
+    action = {"install": "Installed", "init": "Created project", "stage": "Staged"}.get(args.command, "Valid pack")
     print(f"{action}: {manifest['name']} {manifest['version']} ({manifest['id']})")
     return 0
 
