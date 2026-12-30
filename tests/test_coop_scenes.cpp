@@ -204,7 +204,8 @@ void test_late_join_campaign_restore() {
     REQUIRE(host.net.publish_collected_entity("CAMA", "PartyOnly"));
     REQUIRE(host.net.publish_world_event({WorldEventKind::SavedVar, "CA", "bPartyOnly", "1", true}));
     REQUIRE(late.joins(host, "Lili"));
-    run({&host, &late}, 150);
+    for (int i = 0; i < 200 && !late.net.is_connected(); ++i) run({&host, &late}, 1);
+    REQUIRE(late.net.is_connected());
     late.game.simulate_same_level_load = true;
     late.game.log.clear();
     late.game.applied_saved_vars.clear();
@@ -237,8 +238,8 @@ void test_rejoin_campaign_restore() {
     REQUIRE(host.net.publish_collected_entity("CAMA", "PartyOnly"));
 
     // Let each side detect the lost link, then allow the guest to reconnect.
-    run({&host}, 12, 1.0f);
-    run({&guest}, 5, 1.0f);
+    run({&host}, 48, 0.25f);
+    run({&guest}, 48, 0.25f);
     REQUIRE(guest.net.is_reconnecting_to_host());
     for (int i = 0; i < 200 && !guest.net.is_connected(); ++i) run({&host, &guest}, 1);
     run({&host, &guest}, 120);

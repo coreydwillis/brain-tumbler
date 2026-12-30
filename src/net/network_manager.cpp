@@ -7446,6 +7446,9 @@ void CoopNetworkManager::handle_datagram(const ReceivedDatagram& dgram, EngineAd
                     hdr.sender_global_index == 0 && change.key == "modeStoryTransfer" && std::holds_alternative<std::int64_t>(change.value)) {
                     const auto generation = std::get<std::int64_t>(change.value);
                     if (generation > 0 && generation % 2 != 0) {
+                        // A transfer also establishes the previous mode for clients still catching up.
+                        // They must reload even if their first playable observation is already Co-op.
+                        mode_level_transition_.observe(false, true);
                         mode_transfer_active_ = true;
                         mode_transfer_ready_ = mode_transfer_has_progress_ = false;
                         entity_store_.clear();
