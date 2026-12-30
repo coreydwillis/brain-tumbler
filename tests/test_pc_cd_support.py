@@ -111,6 +111,16 @@ class TestPcCdSupport(unittest.TestCase):
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
             self.assertEqual(readme.read_bytes(), b"orig:ReadMe.txt")
 
+            # A late hash failure must leave even the first destination untouched.
+            manifest = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
+            last = list(manifest["files"])[-1]
+            (backup_dir / last).write_bytes(b"corrupt")
+            exe.write_bytes(b"current-exe")
+            with patch.object(core, "detect_windows_exe_variant", return_value="cd_104"):
+                with self.assertRaisesRegex(ValueError, "hash mismatch"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir)
+            self.assertEqual(exe.read_bytes(), b"current-exe")
+
     def test_restore_preserves_existing_path_spelling(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
