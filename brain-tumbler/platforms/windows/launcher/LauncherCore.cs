@@ -78,6 +78,7 @@ namespace BrainTumbler
         {
             var on = new List<string>();
             if (StandardBrain) on.Add("standard_brain");
+            else on.Add("shared_brain");
             if (!HostileCampAnimals) on.Add("peaceful_predators");
             if (ProtectAnimals) on.Add("protect_animals");
             if (!EnemiesAttack) on.Add("peaceful_enemies");

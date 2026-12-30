@@ -733,6 +733,13 @@ int main(void) {
              "local all = made ticks(4) expect(made == all, 'the gallery is built once')\n"
              "stands.PsyMuseumReturn:onItem('') expect(count('load CALI') > 0, 'the gallery leads back to the lodge')\n");
     visit();
+    scenario_with("return from a museum exhibit to the title", "cut_level_museum_doors", MUSEUM_BEFORE, TALK,
+             "PsyMuseumHasDoor = 1 PsyLauncherSavesBlocked = 1 PsyLauncherVisitMark(1) level = 'CALI' PsyMuseumGo({PsyMuseumLevel = 'ACTIONLAND'})\n"
+             "expect(Global.saved.Global.PsyMuseumExhibit, 'the exhibit remembers the museum')\n"
+             "level = 'ACTI' PsyMuseumInExhibit = nil PsyMuseumDoorTick() Global.saved = {} level = 'STMU' PsyLauncherSavesBlocked = 1 PsyMuseumDoorTick()\n"
+             "expect(count('load CALI') > 0 and PsyMuseumBlockSaves, 'title returns to the museum')\n"
+             "level = 'CALI' PsyMuseumDoorTick() PsyMuseumReturn() expect(not (Global.saved and Global.saved.Global and Global.saved.Global.PsyMuseumExhibit), 'the lodge clears the exhibit mark')\n");
+    visit();
     scenario_with("museum with the PS2 levels", "cut_level_museum_doors,unlimited_lives", MUSEUM_BEFORE, TALK,
              "expect(raz.stats.dartLives == 5, 'the options still work')\n"
              "arrive('CALI') ticks(15) stands.PsyMuseumDoor:onItem('') expect(count('load ACTIONLAND') == 1, 'the door opens')\n"
@@ -816,6 +823,8 @@ int main(void) {
              "BrainTumblerMultiplayer=nil PsyBrainTick(m) expect(not BrainTumblerMultiplayer, 'does not reopen')\n");
     if (g_psy_start_join) { g_failures++; printf("FAILED: Join request was not consumed\n"); }
     unsetenv("BRAIN_TUMBLER_MULTIPLAYER");
+    scenario("shared brain after single player", "shared_brain", DOOR_BEFORE,
+             "expect(PsySharedBrain and Global.levelScript.PsyEntries and Global.levelScript.Doors[6], 'shared brain restored')\n");
     scenario("museum door", "unlimited_lives", DOOR_BEFORE, DOOR_CHECK);
     g_psy_saves_blocked = 0;
     scenario("museum door, but the lodge won't load", "unlimited_lives", DOOR_BEFORE, DOOR_FAILS);

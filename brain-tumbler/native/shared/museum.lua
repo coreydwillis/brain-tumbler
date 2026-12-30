@@ -159,6 +159,10 @@ function PsyMuseumDoor(name, label, model, x, y, z, facing, level, title, doors,
 end
 
 function PsyMuseumGo(self)
+  PsyLauncherVisitMark(1)
+  local game = Global.saved and Global.saved.Global
+  if game then game.PsyMuseumExhibit = 1 end
+  PsyMuseumInExhibit = 1
   PsyMuseumGoing, PsyMuseumGoingWait = self, 5
   LoadNewLevel(self.PsyMuseumLevel)
 end
@@ -341,6 +345,9 @@ end
 
 -- Comes back in at the lodge's side door.
 function PsyMuseumReturn()
+  local game = Global.saved and Global.saved.Global
+  if game then game.PsyMuseumExhibit = nil end
+  PsyMuseumInExhibit = nil
   Global:save("teleport", "fromCAMA2", "levelLoad")
   LoadNewLevel("CALI")
 end
@@ -909,6 +916,14 @@ function PsyMuseumDoorTick()
     PsyMuseumGalleryBuilt = nil
     PsyMuseumArrived, PsyMuseumLastY, PsyLauncherWayTicks = nil, nil, nil
   end
+  local game = Global.saved and Global.saved.Global
+  -- The game can return to the title from an exhibit through its pause menu.
+  if game and game.PsyMuseumExhibit then PsyMuseumInExhibit = 1 end
+  if level == "STMU" and PsyMuseumInExhibit then
+    if game then game.PsyMuseumExhibit = nil end
+    PsyMuseumInExhibit = nil
+    PsyMuseumEntering = 1
+  end
   if PsyMuseumEntering then
     PsyMuseumBlockSaves = 1
     if level ~= "CALI" then
@@ -919,7 +934,6 @@ function PsyMuseumDoorTick()
     end
     PsyMuseumEntering, PsyMuseumTries, PsyMuseumWait = nil, nil, nil
   end
-  local game = Global.saved and Global.saved.Global
   if game and game.PsyLauncherVisit then
     if level ~= "STMU" and level ~= "CABU" then
       PsyMuseumBlockSaves = 1
