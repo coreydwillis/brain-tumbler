@@ -110,6 +110,7 @@ struct GameplayData: Equatable {
     var player_speed: Int = 100
     var player_size: Int = 100
     var damage_taken: Int = 100
+    var camera_shake: Int = 100
     var disable_camera_shake: Bool = false
     var regenerate_health: Bool = false
     var unlimited_lives: Bool = false
@@ -136,6 +137,7 @@ struct GameplayData: Equatable {
             ("gravity_\(gravity)", gravity != 100),
             ("player_speed_\(player_speed)", player_speed != 100),
             ("player_size_\(player_size)", player_size != 100),
+            ("camera_shake_\(camera_shake)", camera_shake != 100),
             ("disable_camera_shake", disable_camera_shake),
             ("regenerate_health", regenerate_health),
             ("unlimited_lives", unlimited_lives),
@@ -1263,6 +1265,7 @@ enum MacLauncherCore {
                 gameplay.gravity = GameplayData.percent(g, "gravity")
                 gameplay.player_speed = GameplayData.percent(g, "player_speed")
                 gameplay.player_size = GameplayData.percent(g, "player_size")
+                if let v = g["camera_shake"] as? Int, [0, 25, 50, 75, 100].contains(v) { gameplay.camera_shake = v }
                 if let v = g["disable_camera_shake"] as? Bool { gameplay.disable_camera_shake = v }
                 if let v = g["regenerate_health"] as? Bool { gameplay.regenerate_health = v }
                 if let v = g["unlimited_lives"] as? Bool { gameplay.unlimited_lives = v }
@@ -1401,6 +1404,7 @@ enum MacLauncherCore {
                 "gravity": gameplay.gravity,
                 "player_speed": gameplay.player_speed,
                 "player_size": gameplay.player_size,
+                "camera_shake": gameplay.camera_shake,
                 "disable_camera_shake": gameplay.disable_camera_shake,
                 "regenerate_health": gameplay.regenerate_health,
                 "unlimited_lives": gameplay.unlimited_lives,
@@ -2875,6 +2879,11 @@ struct ContentView: View {
                 Text("Inverted").tag(true)
             }
             Toggle("Disable Camera Shake", isOn: $gameplay.disable_camera_shake)
+            Picker("Camera Shake Intensity", selection: $gameplay.camera_shake) {
+                ForEach([0, 25, 50, 75, 100], id: \.self) { pct in
+                    Text("\(pct)%").tag(pct)
+                }
+            }
             Toggle("Auto-Center Camera Behind Raz", isOn: $controls.auto_center_camera)
             Toggle("Auto-Level Camera Pitch While Moving", isOn: $controls.auto_level_camera_pitch)
         }

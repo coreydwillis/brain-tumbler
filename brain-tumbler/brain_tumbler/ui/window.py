@@ -1226,6 +1226,16 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.camera_shake_row.connect("notify::active", lambda *_: shake.set_active(self.camera_shake_row.get_active()))
         shake.connect("notify::active", lambda *_: self.camera_shake_row.set_active(shake.get_active()))
         group.add(shake)
+        self.camera_shake_choices = (0, 25, 50, 75, 100)
+        self.camera_shake_pct_row = Adw.ComboRow(
+            title="Camera Shake Intensity",
+            subtitle="Scales camera shake effects when not fully disabled.",
+            model=Gtk.StringList.new([f"{v}%" for v in self.camera_shake_choices]),
+            sensitive=self.has_graphics_mod,
+        )
+        self.camera_shake_pct_row.set_selected(self.camera_shake_choices.index(100))
+        self.camera_shake_pct_row.connect("notify::selected", lambda *_: self._save_state())
+        group.add(self.camera_shake_pct_row)
         for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
                               ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):
             row = Adw.SwitchRow(title=title, sensitive=source.get_sensitive())
@@ -2171,6 +2181,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             for name, row in self.percent_rows.items():
                 row.set_selected([value for value, _ in PERCENT_CHOICES[name]].index(getattr(g, name)))
             self.camera_shake_row.set_active(g.disable_camera_shake)
+            self.camera_shake_pct_row.set_selected(self.camera_shake_choices.index(g.camera_shake))
             self.regen_row.set_active(g.regenerate_health)
             self.lives_row.set_active(g.unlimited_lives)
             self.ammo_row.set_active(g.unlimited_ammo)
@@ -2384,6 +2395,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             one_hit_ko=self.one_hit_ko_row.get_active(),
             original_meat_circus=self.meat_circus_row.get_active(),
             narrative_combat=self.narrative_combat_row.get_active(),
+            camera_shake=self.camera_shake_choices[self.camera_shake_pct_row.get_selected()],
             disable_camera_shake=self.camera_shake_row.get_active(),
             regenerate_health=self.regen_row.get_active(),
             unlimited_lives=self.lives_row.get_active(),
