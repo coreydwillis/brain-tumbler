@@ -1126,7 +1126,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v25";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v26";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -2155,6 +2155,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/megacensor/idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/megacensor/psycoop_follow.jan"},
             {"anims/thistles/thistletalk.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/thistles/psycoop_follow.jan"},
             {"anims/flowers/flowtalk.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/flowers/psycoop_follow.jan"},
+            {"anims/lungfish_citizens/lfcmini_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lungfish_citizens/psycoop_mini_follow.jan"},
+            {"anims/lungfish_citizens/zealot_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lungfish_citizens/psycoop_male_follow.jan"},
+            {"anims/lungfish_citizens/idle1_woman.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lungfish_citizens/psycoop_woman_follow.jan"},
             // The Lungfish lady has one more joint than her neighbors, so their animations don't fit her as they are
             {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_jump.jan", "anims/lungfish_citizens/psycoop_woman_jump.jan"},
             {"anims/lungfish_citizens/idle1_woman.jan", "anims/lungfish_citizens/zealot_breathe.jan", "anims/lungfish_citizens/zealot_pointr.jan", "anims/lungfish_citizens/psycoop_woman_point.jan"},
@@ -2293,7 +2296,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v25\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v26\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

@@ -39,10 +39,10 @@ class EmoteAuditTests(unittest.TestCase):
         outputs = {output for _, output in jobs}
         for name in ("lili", "benny", "sasha", "ford", "boyd", "edgar", "crispin", "kidcoach", "becky"):
             animation = animations[name]
-            self.assertTrue(animation.endswith("/psycoop_follow.jan"), name)
+            self.assertTrue(animation.endswith("follow.jan"), name)
             self.assertIn(animation, outputs, name)
-        selected = {animation for animation in animations.values() if animation.endswith("/psycoop_follow.jan")}
-        self.assertEqual(len(outputs), 38)
+        selected = {animation for animation in animations.values() if animation.endswith("follow.jan")}
+        self.assertEqual(len(outputs), 41)
         self.assertEqual(outputs, selected)
 
     def test_follow_uses_distinct_character_skeletons(self):
@@ -77,6 +77,15 @@ class EmoteAuditTests(unittest.TestCase):
                              "bombcensor": "censor1l", "megacensor": "megacensor",
                              "thistle": "thistles", "flower": "flowers"}.items():
             self.assertEqual(animations[name], f"anims/{folder}/psycoop_follow.jan", name)
+
+    def test_follow_lungfish_citizen_rigs(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {name: animation for name, emote, animation, _, _ in rows if emote == "Follow"}
+        for name, rig in {"zealot": "mini", "lungfishofficer": "male",
+                          "lungfishgent": "male", "lungfishlady": "woman"}.items():
+            self.assertEqual(animations[name], f"anims/lungfish_citizens/psycoop_{rig}_follow.jan", name)
 
     def test_character_greeting_and_dance_cues(self):
         mods = ROOT / "src/mods"
