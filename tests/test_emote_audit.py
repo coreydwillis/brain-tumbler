@@ -70,10 +70,25 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(cues["soldier", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["militia", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["collie", "Follow"], "LungfishWhistle")
-        self.assertEqual(cues["knight", "Follow"], "LungfishWhistle")
         self.assertEqual(cues["stbernard", "Help"], "AlertDefault")
         self.assertEqual(cues["collie", "Help"], "AlertDefault")
         self.assertEqual(cues["bulldog", "Help"], "AlertDefault")
+
+    def test_further_character_voice_matches(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        for key, expected in {
+            ("jasper", "Cheer"): "THBU002JA@thvoice",
+            ("jasper", "GG"): "THBU003JA@thvoice",
+            ("knight", "Cheer"): "WWAT003KN@wwvoice",
+            ("knight", "Laugh"): "WWBD000KN@wwvoice",
+            ("knight", "Follow"): "WWAQ004KN@wwvoice",
+            ("gman", "Laugh"): "MMAL010GM@mmvoice",
+            ("edgar", "Wave"): "ASAW001ED@asvoice",
+        }.items():
+            self.assertEqual(cues[key], expected)
 
     def test_localized_lines_rejects_truncated_records(self):
         with tempfile.TemporaryDirectory() as tmp:
