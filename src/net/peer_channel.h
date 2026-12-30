@@ -24,6 +24,7 @@ namespace psycoop {
 
 // Feature bits in the handshake. Bits a game doesn't know are ignored.
 inline constexpr std::uint8_t kNetFeatureChannel = 1u << 0;
+inline constexpr std::uint8_t kNetFeatureModeStoryTransfer = 1u << 1;
 
 class PeerChannel {
 public:
