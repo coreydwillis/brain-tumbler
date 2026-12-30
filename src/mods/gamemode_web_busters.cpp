@@ -142,7 +142,6 @@ void GameModeManager::clear_webs(CoopNetworkManager& net) {
 
 std::string GameModeManager::next_web_map(const std::string& here, bool stay) {
     if (stay && is_web_map(here)) return here;
-    if (stay && is_web_trial_map(here)) return WorldRegistry::find_by_code(here)->code;
     web_deck_.erase(std::remove(web_deck_.begin(), web_deck_.end(), here), web_deck_.end());
     if (web_deck_.empty()) {
         for (const char* map : web_maps()) {
