@@ -67,8 +67,10 @@ def run_checked(command):
         raise ValueError((exc.stderr or "media processing failed").strip()[-1200:]) from exc
 
 
-def download_section(url, start, stop, directory, downloader="yt-dlp", ffmpeg="ffmpeg"):
+def download_section(url, start, stop, directory, downloader="yt-dlp", ffmpeg="ffmpeg", *, authorized=False):
     """Download only a video stream for the requested section into a temporary directory."""
+    if not authorized:
+        raise ValueError("URL downloads require explicit confirmation of permission")
     video = youtube_id(url)
     start, stop = time_seconds(start), time_seconds(stop)
     if stop <= start:
@@ -217,8 +219,10 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
     return output
 
 
-def prepare_url(url, start, stop, output, downloader="yt-dlp", **options):
+def prepare_url(url, start, stop, output, downloader="yt-dlp", *, authorized=False, **options):
     """Prepare a URL segment using a temporary video-only download."""
+    if not authorized:
+        raise ValueError("URL downloads require explicit confirmation of permission")
     start, stop = time_seconds(start), time_seconds(stop)
     if stop <= start:
         raise ValueError("stop must be later than start")
@@ -229,7 +233,7 @@ def prepare_url(url, start, stop, output, downloader="yt-dlp", **options):
     if output == ROOT or ROOT in output.parents or output.exists():
         raise ValueError("output must be a new directory outside the repository")
     with tempfile.TemporaryDirectory(prefix="museum-source-") as temporary:
-        source = download_section(url, start, stop, temporary, downloader, options.get("ffmpeg", "ffmpeg"))
+        source = download_section(url, start, stop, temporary, downloader, options.get("ffmpeg", "ffmpeg"), authorized=True)
         return prepare(source, url, "0", str(stop - start), output,
                        source_range=(start, stop), **options)
 
@@ -237,7 +241,9 @@ def prepare_url(url, start, stop, output, downloader="yt-dlp", **options):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True, help="YouTube video URL")
-    parser.add_argument("--source", type=Path, help="Authorized local video file; otherwise use yt-dlp")
+    parser.add_argument("--source", type=Path, help="Authorized local video file")
+    parser.add_argument("--confirm-download-permission", action="store_true",
+                        help="Confirm permission to download this video from YouTube")
     parser.add_argument("--start", required=True)
     parser.add_argument("--stop", required=True)
     parser.add_argument("--output", required=True, type=Path, help="New directory outside the repository")
@@ -255,10 +261,13 @@ def main():
     try:
         options = vars(args)
         downloader = options.pop("downloader")
+        authorized = options.pop("confirm_download_permission")
         if options["source"] is None:
             options.pop("source")
-            print(prepare_url(downloader=downloader, **options))
+            print(prepare_url(downloader=downloader, authorized=authorized, **options))
         else:
+            if authorized:
+                raise ValueError("download confirmation cannot be used with --source")
             print(prepare(**options))
     except (ValueError, OSError) as exc:
         parser.exit(1, f"error: {exc}\n")

@@ -93,20 +93,30 @@ class MuseumClipTests(unittest.TestCase):
                 return ""
 
             with patch.object(clip, "run_checked", side_effect=run):
-                output = clip.prepare_url("https://youtu.be/abcdefghijk", "1:02", "1:05", root / "out")
+                output = clip.prepare_url("https://youtu.be/abcdefghijk", "1:02", "1:05", root / "out", authorized=True)
             self.assertEqual(commands[0][commands[0].index("--format") + 1], "bestvideo")
             self.assertEqual(commands[0][commands[0].index("--download-sections") + 1], "*62-67")
             manifest = json.loads((output / "clip.json").read_text(encoding="utf-8"))
             self.assertEqual((manifest["start_seconds"], manifest["stop_seconds"]), ("62", "65"))
             with self.assertRaisesRegex(ValueError, "audio"):
-                clip.prepare_url("https://youtu.be/abcdefghijk", "0", "1", root / "other", audio=True)
+                clip.prepare_url("https://youtu.be/abcdefghijk", "0", "1", root / "other", authorized=True, audio=True)
+
+    def test_download_requires_explicit_permission(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(clip, "run_checked") as run:
+            root = Path(directory)
+            with self.assertRaisesRegex(ValueError, "permission"):
+                clip.prepare_url("https://youtu.be/abcdefghijk", "0", "1", root / "out")
+            with self.assertRaisesRegex(ValueError, "permission"):
+                clip.download_section("https://youtu.be/abcdefghijk", "0", "1", root)
+            run.assert_not_called()
+            self.assertFalse((root / "out").exists())
 
     def test_downloader_cannot_return_an_external_path(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with patch.object(clip, "run_checked", return_value=str(root / "outside.webm")):
                 with self.assertRaisesRegex(ValueError, "temporary directory"):
-                    clip.download_section("https://youtu.be/abcdefghijk", "0", "1", root / "inside")
+                    clip.download_section("https://youtu.be/abcdefghijk", "0", "1", root / "inside", authorized=True)
 
     def test_dds_frames(self):
         with tempfile.TemporaryDirectory() as directory:
