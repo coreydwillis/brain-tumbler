@@ -227,6 +227,8 @@ void GameModeManager::find_web_spots(CoopNetworkManager& net, float dt_seconds, 
     }
     std::vector<WebSpot> best;
     for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
+        // Trial geometry must come from the host local collision scan.
+        if (is_web_trial_map(arena) && i != net.local_global_index()) continue;
         if (!mode_player(net, i) || !net.has_player_state(i) || players[i].level_code != arena) continue;
         std::istringstream offer(text_of(net.session().player_sync_table(i), "webOffer"));
         std::int64_t round = 0;

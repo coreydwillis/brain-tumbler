@@ -163,7 +163,7 @@ map while the room remains open. Both rules default to the existing behavior. Hu
 - Hold the left mouse button to use the duster, or `RT` on a controller. A web takes about a third of a second.
 - A web counts once. It's gone for everyone, and a new one appears somewhere else.
 - Automatic rotation uses the 13 maps that come with cobwebs. The map's own webs count too. They're back after the round, and none of it changes your story save or your cobweb count.
-- Hosts can try another registered world with `/webstart <world>`. The game samples nearby floors and requires at least four separate spots with headroom and a clear path. If it finds too few, it moves to an established map. These trial maps still need live playtesting.
+- Hosts can try another registered world with `/webstart <world>`. The host must be in the world to sample nearby floors. The game requires at least four separate spots with headroom and a clear path. If it finds too few, it moves to an established map. These trial maps still need live playtesting.
 - The panel shows the time, your webs and who leads. The radar shows the webs and the other players.
 - On established maps, webs hang near the map's figments and baggage. If the host has saved at least four places there with `/markspot`, those are used instead. Trial maps use the floor scan.
 

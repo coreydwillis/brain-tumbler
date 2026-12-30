@@ -367,7 +367,7 @@ constexpr const char* kWebBustersLua = R"lua(
                 local turn = i * 30 + r * 13
                 local x, z = px + sin(turn) * radii[r], pz + cos(turn) * radii[r]
                 local hit, hx, hy, hz, nx, ny = CheckForCollision(x, py + 150, z, x, py - 200, z, 8, 0, Global.player)
-                if hit == 1 and hy and ny and (ny >= 0.8 or ny <= -0.8) and hy <= py + 100 and hy >= py - 150 then
+                if hit == 1 and hy and ny and ny >= 0.8 and hy <= py + 100 and hy >= py - 150 then
                     local ceiling = CheckForCollision(x, hy + 15, z, x, hy + 110, z, 8, 0, Global.player)
                     local path = CheckForCollision(px, py + 60, pz, x, hy + 60, z, 8, 0, Global.player)
                     if ceiling == 0 and path == 0 then
