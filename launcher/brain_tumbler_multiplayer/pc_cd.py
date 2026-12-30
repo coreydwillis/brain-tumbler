@@ -79,6 +79,7 @@ def _reject_link_components(path: Path) -> None:
 
 def _safe_child(root: Path, rel: str) -> Path:
     """Resolve rel inside root and reject absolute, escaping, or symlinked paths."""
+    _reject_link_components(root)
     rel_path = Path(rel)
     if rel_path.is_absolute():
         raise ValueError(f"Path must be relative: {rel}")
@@ -96,6 +97,16 @@ def _safe_child(root: Path, rel: str) -> Path:
     if resolved_root not in candidate.parents:
         raise ValueError(f"Path escapes target directory: {rel}")
     return candidate
+
+
+def _require_writable_file(path: Path) -> None:
+    """Reject existing destinations that could redirect a copy via a hard link."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        raise ValueError(f"Restore destination must be a regular, unlinked file: {path}")
 
 
 def _find_case_insensitive(base: Path, rel: str) -> Path | None:
@@ -163,6 +174,7 @@ def backup_for_patch_104(
             raise FileNotFoundError(f"Expected patch 1.04 target missing from game_dir: {rel}")
         sources.append((rel, src))
 
+    _reject_link_components(dest_root)
     dest_root.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, str] = {}
     for rel, src in sources:
@@ -223,8 +235,7 @@ def restore_unpatched_backup(game_dir: Path, backup_dir: Path) -> list[str]:
             raise ValueError("Invalid entry in backup manifest.")
         src = _safe_child(backup_dir, rel)
         dst = _case_insensitive_child(game_dir, rel)
-        if dst.exists() and not dst.is_file():
-            raise ValueError(f"Restore destination is not a file: {dst}")
+        _require_writable_file(dst)
         if not src.is_file():
             raise FileNotFoundError(f"Backed-up file missing: {src}")
         if core._sha256_file(src) != expected_sha:
@@ -250,6 +261,7 @@ def install_majesco_logo(cd_dir: Path, target_dir: Path) -> Path:
         raise ValueError("Source MajescoLogo.bik is not a valid Bink 1 (BIKi) video file.")
 
     dst = _safe_child(target_dir, MAJESCO_LOGO_RELPATH)
+    _require_writable_file(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src, dst)
     return dst

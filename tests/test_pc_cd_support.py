@@ -1,6 +1,7 @@
 """Offline unit tests for 2005 PC CD edition detection, patch 1.04 backups, and extras."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import stat
 import sys
@@ -18,7 +19,7 @@ from brain_tumbler_multiplayer import core, pc_cd  # noqa: E402
 class TestPcCdSupport(unittest.TestCase):
     def test_detect_windows_exe_variant(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            game_dir = Path(tmp)
+            game_dir = Path(tmp).resolve()
             self.assertEqual(core.detect_windows_exe_variant(game_dir), "")
 
             exe = game_dir / "Psychonauts.exe"
@@ -50,7 +51,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_steam_takes_precedence_over_cd_hash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            game_dir = Path(tmp)
+            game_dir = Path(tmp).resolve()
             (game_dir / "Psychonauts.exe").write_bytes(b"placeholder")
             (game_dir / "steam_api.dll").write_bytes(b"steam")
             with patch.object(core, "_sha256_file", return_value=core.PC_CD_104_EXE_SHA256):
@@ -58,7 +59,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_is_official_patch_104(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            patch_exe = Path(tmp) / "Psychonauts-v104-comprehensive.exe"
+            patch_exe = Path(tmp).resolve() / "Psychonauts-v104-comprehensive.exe"
             self.assertFalse(core.is_official_patch_104(patch_exe))
             patch_exe.write_bytes(b"not-real-patch")
             with patch.object(core, "_sha256_file", return_value=core.OFFICIAL_PATCH_104_SHA256):
@@ -113,6 +114,19 @@ class TestPcCdSupport(unittest.TestCase):
             self.assertEqual(exe.read_bytes(), b"orig:Psychonauts.exe")
             self.assertEqual(readme.read_bytes(), b"orig:ReadMe.txt")
 
+            outside = root / "outside.txt"
+            outside.write_bytes(b"outside")
+            readme.unlink()
+            try:
+                os.link(outside, readme)
+            except OSError as exc:
+                self.skipTest(f"Hard links unavailable: {exc}")
+            with patch.object(core, "detect_windows_exe_variant", return_value="cd_104"):
+                with self.assertRaisesRegex(ValueError, "unlinked"):
+                    pc_cd.restore_unpatched_backup(game_dir, backup_dir)
+            self.assertEqual(outside.read_bytes(), b"outside")
+            readme.unlink()
+
             # A late hash failure must leave even the first destination untouched.
             manifest = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
             last = list(manifest["files"])[-1]
@@ -125,7 +139,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_restore_preserves_existing_path_spelling(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             (root / "workresource" / "fonts").mkdir(parents=True)
             result = pc_cd._case_insensitive_child(root, "WorkResource/Fonts/new.dff")
             self.assertEqual(result.relative_to(root.resolve()).parts, ("workresource", "fonts", "new.dff"))
@@ -146,6 +160,8 @@ class TestPcCdSupport(unittest.TestCase):
                                            (game_link / "nested", backup), (game, backup_link / "nested")):
                 with self.assertRaisesRegex(ValueError, "symlink or reparse"):
                     pc_cd.restore_unpatched_backup(game_path, backup_path)
+            with self.assertRaisesRegex(ValueError, "symlink or reparse"):
+                pc_cd._safe_child(game_link, "file.txt")
 
     @unittest.skipUnless(hasattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT"), "No reparse attribute")
     def test_reparse_point_is_rejected(self) -> None:
@@ -190,7 +206,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_backup_rejects_missing_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             game_dir = root / "game"
             game_dir.mkdir()
             exe = game_dir / "Psychonauts.exe"
@@ -212,7 +228,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_restore_rejects_corrupt_or_escaping_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             game_dir = root / "game"
             backup_dir = root / "backup"
             game_dir.mkdir()
@@ -236,7 +252,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_install_and_remove_majesco_logo(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             cd_dir = root / "cd"
             target_dir = root / "gog"
             target_dir.mkdir()
@@ -270,7 +286,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_cli_check_and_logo_commands(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             cd_dir = root / "cd"
             target_dir = root / "target"
             cd_dir.mkdir()
@@ -291,7 +307,7 @@ class TestPcCdSupport(unittest.TestCase):
 
     def test_status_summary(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            game_dir = Path(tmp)
+            game_dir = Path(tmp).resolve()
             (game_dir / "Psychonauts.exe").write_bytes(b"placeholder")
             with patch.object(core, "_sha256_file", return_value=core.PC_CD_UNPATCHED_EXE_SHA256):
                 info = pc_cd.status_summary(game_dir)
