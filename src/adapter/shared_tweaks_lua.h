@@ -865,6 +865,15 @@ end
 SetCamera(kCAMERA_CHASE)
 menu.PsyCoopTweakCameraReady = 1
 end
+function PsyCoopTweakGrantHolidayDinner()
+if not PsyCoopTweakOn("grant_holiday_dinner") or PsyCoopTweakHolidayDinnerGranted then
+return
+end
+if UnlockAchievement then
+PsyCoopTweakHolidayDinnerGranted = 1
+UnlockAchievement("ACH_HOLIDAY_DINNER")
+end
+end
 function PsyCoopTweakRun()
 if not Global or not Global.player or not Global.levelScript then
 return
@@ -873,6 +882,7 @@ PsyCoopTweakReadOptions()
 PsyCoopTweakAmbient()
 PsyCoopTweakCameraShake()
 PsyCoopTweakStartCamera()
+PsyCoopTweakGrantHolidayDinner()
 PsyCoopTweakPlayer(Global.player)
 PsyCoopTweakBody(Global.player, Global.levelScript)
 if PsyCoopTweakOn("unlock_powers") then

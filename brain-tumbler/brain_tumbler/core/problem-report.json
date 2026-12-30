@@ -127,6 +127,7 @@
       "standard_brain": false,
       "hostile_camp_animals": true,
       "protect_animals": false,
+      "grant_holiday_dinner": false,
       "enemies_attack": true,
       "enemy_health": 100,
       "enemy_speed": 100,

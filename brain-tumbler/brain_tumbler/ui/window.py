@@ -916,7 +916,12 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.protect_animals_row = self._add_tweak_row(
             animals_group,
             "Protect Harmless Animals",
-            "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Leave off for the Holiday Dinner achievement.",
+            "Raz can't attack squirrels, birds, or seagulls, as in Psychonauts 2. Use the toggle below for Holiday Dinner.",
+        )
+        self.grant_holiday_dinner_row = self._add_tweak_row(
+            animals_group,
+            "Grant Holiday Dinner Achievement",
+            "Unlocks the Holiday Dinner achievement (ACH_HOLIDAY_DINNER) on Steam without hurting animals.",
         )
         gameplay_page.add(animals_group)
 
@@ -2158,6 +2163,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             self.standard_brain.set_active(g.standard_brain)
             self.hostile_animals_row.set_active(not g.hostile_camp_animals)
             self.protect_animals_row.set_active(g.protect_animals)
+            self.grant_holiday_dinner_row.set_active(g.grant_holiday_dinner)
             self.enemies_attack_row.set_active(g.enemies_attack)
             self.one_hit_ko_row.set_active(g.one_hit_ko)
             self.meat_circus_row.set_active(g.original_meat_circus)
@@ -2373,6 +2379,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             standard_brain=self.standard_brain.get_active(),
             hostile_camp_animals=not self.hostile_animals_row.get_active(),
             protect_animals=self.protect_animals_row.get_active(),
+            grant_holiday_dinner=self.grant_holiday_dinner_row.get_active(),
             enemies_attack=self.enemies_attack_row.get_active(),
             one_hit_ko=self.one_hit_ko_row.get_active(),
             original_meat_circus=self.meat_circus_row.get_active(),

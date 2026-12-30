@@ -24,6 +24,7 @@ class GameplaySettings:
     standard_brain: bool = False
     hostile_camp_animals: bool = True
     protect_animals: bool = False
+    grant_holiday_dinner: bool = False
     enemies_attack: bool = True
     enemy_health: int = 100
     enemy_speed: int = 100
@@ -57,6 +58,7 @@ class GameplaySettings:
             standard_brain=bool(raw.get("standard_brain", False)),
             hostile_camp_animals=bool(raw.get("hostile_camp_animals", d.hostile_camp_animals)),
             protect_animals=bool(raw.get("protect_animals", d.protect_animals)),
+            grant_holiday_dinner=bool(raw.get("grant_holiday_dinner", d.grant_holiday_dinner)),
             enemies_attack=bool(raw.get("enemies_attack", d.enemies_attack)),
             one_hit_ko=bool(raw.get("one_hit_ko", d.one_hit_ko)),
             original_meat_circus=bool(raw.get("original_meat_circus", d.original_meat_circus)),
@@ -85,6 +87,7 @@ def build_tweak_list(gameplay: GameplaySettings, fixes: ModernizationFixes) -> s
         ("shared_brain", not gameplay.standard_brain),
         ("peaceful_predators", not gameplay.hostile_camp_animals),
         ("protect_animals", gameplay.protect_animals),
+        ("grant_holiday_dinner", gameplay.grant_holiday_dinner),
         ("peaceful_enemies", not gameplay.enemies_attack),
         ("one_hit_ko", gameplay.one_hit_ko),
         ("original_meat_circus", gameplay.original_meat_circus),
