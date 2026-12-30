@@ -1361,6 +1361,11 @@ public enum GameLauncher {
         }
         var env = ProcessInfo.processInfo.environment
         if let shared = env["BT_SHARED_BRAIN"] {
+            if let existing = env["PSY_TWEAKS"],
+               let token = existing.split(separator: ",").first(where: { $0.hasPrefix("camera_shake_") }) {
+                let pct = token.dropFirst("camera_shake_".count)
+                if let n = Int(pct), (0...100).contains(n) { env["BT_CAMERA_SHAKE"] = String(n) }
+            }
             env["BRAIN_TUMBLER_MULTIPLAYER"] = "asleep"
             env["PSY_TWEAKS"] = shared
         }

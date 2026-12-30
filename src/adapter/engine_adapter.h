@@ -267,17 +267,26 @@ public:
         std::string local_list = list;
         const int ambient = psy_read_ambient_volume();
         if (ambient >= 0) local_list += (local_list.empty() ? "," : "") + std::string("ambient_volume_") + std::to_string(ambient) + ",";
-        if (const char* env_tweaks = std::getenv("PSY_TWEAKS")) {
-            const std::string padded = std::string(",") + env_tweaks + ",";
-            const std::size_t pos = padded.find(",camera_shake_");
-            if (pos != std::string::npos) {
-                const char* start = padded.c_str() + pos + 14;
-                char* end = nullptr;
-                const long pct = std::strtol(start, &end, 10);
-                if (end != start && *end == ',' && pct >= 0 && pct <= 100) {
-                    local_list += (local_list.empty() ? "," : "") + std::string("camera_shake_") + std::to_string(pct) + ",";
+        long local_shake = -1;
+        if (const char* env_shake = std::getenv("BT_CAMERA_SHAKE")) {
+            char* end = nullptr;
+            const long pct = std::strtol(env_shake, &end, 10);
+            if (end != env_shake && *end == '\0' && pct >= 0 && pct <= 100) local_shake = pct;
+        }
+        if (local_shake < 0) {
+            if (const char* env_tweaks = std::getenv("PSY_TWEAKS")) {
+                const std::string padded = std::string(",") + env_tweaks + ",";
+                const std::size_t pos = padded.find(",camera_shake_");
+                if (pos != std::string::npos) {
+                    const char* start = padded.c_str() + pos + 14;
+                    char* end = nullptr;
+                    const long pct = std::strtol(start, &end, 10);
+                    if (end != start && *end == ',' && pct >= 0 && pct <= 100) local_shake = pct;
                 }
             }
+        }
+        if (local_shake >= 0) {
+            local_list += (local_list.empty() ? "," : "") + std::string("camera_shake_") + std::to_string(local_shake) + ",";
         }
         code += "if __psycoop_set_shared_tweaks then __psycoop_set_shared_tweaks('" + local_list + "') end";
         if (execute_game_lua(code)) camera_shake_original_ = suppress_shake ? original : -1;

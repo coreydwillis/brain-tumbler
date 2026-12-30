@@ -1093,6 +1093,12 @@ def launch_recomp(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
     env["RECOMP_PLUGIN"] = str(library)
     env["BRAIN_TUMBLER_MULTIPLAYER"] = "asleep" if os.environ.get("BT_SHARED_BRAIN") else "1"
     if os.environ.get("BT_SHARED_BRAIN"):
+        for token in env.get("PSY_TWEAKS", "").split(","):
+            if token.startswith("camera_shake_"):
+                raw = token[len("camera_shake_"):]
+                if raw.isdigit() and 0 <= int(raw) <= 100:
+                    env["BT_CAMERA_SHAKE"] = raw
+                    break
         env["PSY_TWEAKS"] = os.environ["BT_SHARED_BRAIN"]
     extra = parse_safe_extra_args(settings.extra_args) if settings.found else []
     return start_and_log(

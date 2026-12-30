@@ -94,6 +94,14 @@ class TestGameplay(unittest.TestCase):
         self.assertEqual(GameplaySettings.from_dict(settings.to_dict()).camera_shake, 50)
         self.assertIn("camera_shake_50", build_tweak_list(settings, ModernizationFixes()).split(","))
         self.assertNotIn("camera_shake_100", build_tweak_list(GameplaySettings(), ModernizationFixes()).split(","))
+        win = (ROOT / "platforms/windows/launcher/LauncherCore.cs").read_text(encoding="utf-8")
+        self.assertIn('if (CameraShake != 100) on.Add("camera_shake_" + CameraShake);', win)
+        self.assertIn('{ "camera_shake", gameplay.CameraShake }', win)
+        self.assertIn('gameplay.CameraShake = GameplayData.Percent(g, "camera_shake", GameplayData.CameraShakeChoices);', win)
+        mac = (ROOT / "platforms/macos/Sources/BrainTumblerApp.swift").read_text(encoding="utf-8")
+        self.assertIn('("camera_shake_\\(camera_shake)", camera_shake != 100),', mac)
+        self.assertIn('"camera_shake": gameplay.camera_shake,', mac)
+        self.assertIn('if let v = g["camera_shake"] as? Int, [0, 25, 50, 75, 100].contains(v) { gameplay.camera_shake = v }', mac)
 
     def test_the_game_script_knows_every_name(self) -> None:
         script = (ROOT.parent / "shared/tweaks/tweaks.lua").read_text(encoding="utf-8")
