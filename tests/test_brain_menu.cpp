@@ -1060,7 +1060,14 @@ void test_character_search() {
     pad(kPadDown); pad(kPadRight); pad(kPadRight); pad(kPadA);
     pad(kPadUp); pad(kPadUp); pad(kPadUp); pad(kPadLeft); pad(kPadA); // Done
     PSY_CHECK(!p.chat.open && p.list.subtitle.find("Search: d") == 0);
-    for (const auto& name : p.list.items) PSY_CHECK(name.find('d') != std::string::npos || name.find('D') != std::string::npos);
+    for (const auto& name : p.list.items) {
+        const auto& characters = CharacterRegistry::builtins();
+        const auto found = std::find_if(characters.begin(), characters.end(), [&](const auto& c) { return c.display_name == name; });
+        PSY_CHECK(found != characters.end());
+        std::string searchable = found->display_name + std::string(" ") + found->short_name;
+        for (char& c : searchable) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        PSY_CHECK(searchable.find('d') != std::string::npos);
+    }
 }
 
 void test_character_during_jump() {
