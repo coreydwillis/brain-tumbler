@@ -2268,6 +2268,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "edgarteglee.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "crispenwhitehead.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "becky.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "sheegor.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "jasper.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "phantom.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "denmother.plb", ec) &&

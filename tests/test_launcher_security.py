@@ -732,6 +732,8 @@ class LauncherSecurityTests(unittest.TestCase):
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
 
         self.assertIn(".brain_tumbler_cache_v32", cache_text)
+        mesh_gate = cache_text.split("const bool has_meshes =", 1)[1].split("const bool has_anims", 1)[0]
+        self.assertIn(' / "characters" / "sheegor.plb"', mesh_gate)
         self.assertIn("characters/clem.plb", reg_text)
         self.assertNotIn("characters/flounder.plb", reg_text)
         self.assertIn("characters/clem.plb", cache_text)
