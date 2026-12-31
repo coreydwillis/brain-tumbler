@@ -54,6 +54,7 @@ const char* const kGame = R"(
         PsiBallRingsFX = {nil, 0.4}, PsiShieldFX = {nil, 0.5}, BVPsiShieldFX = {nil, 0.5}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
         RailSlideMetalFX = {nil, 0.4}, RailSlideWoodFX = {nil, 0.4},
         RailSlideElectroFX = {nil, 0.4}, RailSlideSACUFX = {nil, 0.4},
+        SplashFX = {0.15, 0.5}, BVSplashFX = {0.15, 0.5},
         MeleeCraneFX = {0.2, 1.4}, PsiBlastFX = {0.5, 0.1}, PsiRailFX = {0.4, 0.2}, FireStartFX = {nil, 2.9},
         FireStartExplodeFX = {0.2, 0.5}, ConfusionBombFX = {nil, 2.0}, ConfusionEmitterObject = {nil, 0},
         RazDamageFX = {0.1, 0.4}, RazPreDeathFX = {1.5, 0.5}, RazRespawnFX = {1.2, 0.5}, DusterEndFX = {nil, 0.5},
@@ -194,6 +195,7 @@ void test_each_move() {
             {"slam from the ball", "bubblebomb_end.jan", 512 + 65536, 0.5, {PalmBombFX = 1.6}, 1},
             {"charged slam", "PalmBomb_end.jan", 2048 + 32768, 0.5, {PalmBombSuperFX = 1.6}, 0},
             {"double jump", "doublejump.jan", 512, 0.4, {PsiBallRingsBounceFX = 0.4, BallPopFX = 0.4}, 0},
+            {"water hop", "hop_water.jan", 0, 0.4, {SplashFX = 0.5}, 0},
             {"third hit", "Melee/Crane.jan", 1024, 0.4, {MeleeCraneFX = 1.5}, 0},
             {"PSI Blast", "psiblast_headbutt.jan", 1, 0.4, {PsiBlastFX = 0.5, PsiRailFX = 0.5}, 0},
             {"fire building up", "firestart_loop.jan", 2, 2, {FireStartFX = 4.5}, 0},
@@ -485,6 +487,10 @@ void test_places_and_other_looks() {
         __psycoop_level = "BVRB"
         play({p2 = {"anims/dartnew/palmbomb_end.jan", 2048}}, 0.05)
         assert(count("BVPalmBombFX") == 1)
+        play({p2 = {"anims/dartnew/hop_water.jan#1", 0, 10, 20, 30}}, 0.1)
+        assert(count("BVSplashFX") == 1 and seen.BVSplashFX.last.x == 10 and seen.BVSplashFX.last.y == 25)
+        play({p2 = {"anims/dartnew/standstill.jan"}}, 6)
+        assert(#playing() == 0 and next(__psycoop_fx_live) == nil)
         __psycoop_level = "CAMA"
 
         -- A downed teammate glows until they're up, and a revived one for a moment

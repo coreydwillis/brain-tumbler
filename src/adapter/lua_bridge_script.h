@@ -5574,6 +5574,10 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 end
             end
         end
+        -- The water hop identifies the surface directly. Ordinary landings do not.
+        if __psycoop_fx_starts(key, "waterhop", strfind(a, "hop_water", 1, 1), seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.SplashFX', x, y + 5, z, ry, key)
+        end
         if __psycoop_sync_actor_particles then
             __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f, step)
         end
@@ -8731,6 +8735,7 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
 
     -- Black Velvetopia has its own versions of these, and not the others
     __psycoop_fx_velvet = {}
+    __psycoop_fx_velvet['Global.Effects.SplashFX'] = 'Global.Effects.BVRaz.BVSplashFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombFX'] = 'Global.Effects.BVRaz.BVPalmBombFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombSuperFX'] = 'Global.Effects.BVRaz.BVPalmBombSuperFX'
     __psycoop_fx_velvet['Global.Effects.MeleeCraneFX'] = 'Global.Effects.BVRaz.BVMeleeCraneFX'
