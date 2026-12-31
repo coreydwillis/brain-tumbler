@@ -362,7 +362,10 @@ void sync_profile(Runtime& s) {
     } else {
         s.profile_applied_in_level = true;
     }
-    if (s.profile_settings.should_apply()) s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+    if (s.profile_settings.should_apply()) {
+        s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+        recomp_options::apply_smart_camera(s.profile_settings.smart_camera);
+    }
 }
 
 #ifdef __APPLE__

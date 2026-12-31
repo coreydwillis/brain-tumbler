@@ -6,6 +6,7 @@
 #include "../../brain-tumbler/native/shared/psyscene.h"
 #include "../../brain-tumbler/native/shared/psytweaks.h"
 #include "adapter/win32_scanner.h"
+#include "adapter/win32_smart_camera.h"
 
 #include <array>
 #include <atomic>
@@ -249,6 +250,18 @@ void frame() {
     if (++g_frames < 5) return;
     apply_scene();
     run_tweaks();
+}
+
+void apply_smart_camera(bool enabled) {
+    if (!g_host) return;
+    static const auto location = [] {
+        constexpr std::uint32_t base = 0x400000;
+        const auto pe = word(base + 0x3c);
+        return find_win32_smart_camera(g_host->memory + base, base, word(base + pe + 0x50));
+    }();
+    if (!location) return;
+    const auto app = word(location->app_slot);
+    if (psyscene_is_address(app)) g_host->memory[app + location->field_offset] = enabled ? 1 : 0;
 }
 
 std::uint32_t choices() { return g_keep_pitch ? RECOMP_KEEP_CAMERA_PITCH : 0u; }

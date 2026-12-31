@@ -1,3 +1,4 @@
+#include "adapter/win32_smart_camera.h"
 #include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/first_person_script.h"
@@ -1600,6 +1601,24 @@ void test_small_web_room() {
 }
 
 int main() {
+    {
+        // A mapped image with the SmartCamera setting reader and its neighboring data.
+        constexpr std::uint32_t base = 0x400000;
+        std::uint8_t image[256] = {};
+        auto put = [&](std::size_t at, std::uint32_t value) { std::memcpy(image + at, &value, 4); };
+        const std::uint8_t code[] = {0x8b, 0x0d, 0, 0, 0, 0, 0x81, 0xc1, 0, 0, 0, 0,
+                                     0x51, 0x8b, 0x15, 0, 0, 0, 0, 0x52};
+        std::memcpy(image, code, sizeof(code));
+        put(2, base + 100); put(8, 0xee); put(15, base + 104); put(104, base + 120);
+        std::memcpy(image + 120, "SmartCamera", sizeof("SmartCamera"));
+        const auto location = psycoop::find_win32_smart_camera(image, base, sizeof(image));
+        PSY_CHECK(location && location->app_slot == base + 100 && location->field_offset == 0xee);
+        std::memcpy(image + 32, image, sizeof(code));
+        PSY_CHECK(!psycoop::find_win32_smart_camera(image, base, sizeof(image)));
+        image[32] = 0;
+        put(15, base + 255);
+        PSY_CHECK(!psycoop::find_win32_smart_camera(image, base, sizeof(image)));
+    }
     test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();
