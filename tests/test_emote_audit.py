@@ -26,6 +26,14 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
         self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
 
+    def test_laugh_cues_use_recorded_laughter(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        cues = {name: cue for name, emote, _, cue, _ in rows if emote == "Laugh"}
+        self.assertEqual(cues["loboto"], "ASAI009LO@asvoice")
+        self.assertEqual(cues["butcher"], "MCAJ005BU@mcvoice")
+
     def test_laugh_and_help_retargets(self):
         mods = ROOT / "src/mods"
         rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
