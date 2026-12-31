@@ -731,7 +731,7 @@ class LauncherSecurityTests(unittest.TestCase):
         sync_py = (repo / "launcher" / "brain_tumbler_multiplayer" / "launcher_sync.py").read_text(encoding="utf-8")
         swift_core = (repo / "platforms" / "macos" / "Sources" / "LauncherCore" / "MultiplayerCore.swift").read_text(encoding="utf-8")
 
-        self.assertIn(".brain_tumbler_cache_v37", cache_text)
+        self.assertIn(".brain_tumbler_cache_v38", cache_text)
         mesh_gate = cache_text.split("const bool has_meshes =", 1)[1].split("const bool has_anims", 1)[0]
         self.assertIn(' / "characters" / "sheegor.plb"', mesh_gate)
         self.assertIn("characters/clem.plb", reg_text)
