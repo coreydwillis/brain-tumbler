@@ -1034,6 +1034,33 @@ void test_character_search() {
     PSY_CHECK(p.list.title == "PROFILE" && p.list.shortcuts[0] == picked);
     p.press(&OverlayKeySnapshot::enter);
     PSY_CHECK(p.list.subtitle.find("Search: Type a name") == 0 && p.list.items.size() == count);
+
+    // Keep the previewed character selected when it still matches.
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
+    const std::string selected = p.list.items[static_cast<std::size_t>(p.list.selected_index)];
+    std::string prefix = selected.substr(0, 2);
+    for (char& c : prefix) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    p.type(prefix);
+    PSY_CHECK(p.list.items[static_cast<std::size_t>(p.list.selected_index)] == selected);
+    p.press(&OverlayKeySnapshot::escape);
+
+    const auto pad = [&](std::uint32_t button) {
+        OverlayKeySnapshot keys;
+        keys.pad = button;
+        p.frame(keys);
+        p.frame();
+    };
+    pad(kPadX);
+    PSY_CHECK(p.chat.open && p.chat.prompt_title == "SEARCH CHARACTERS");
+    pad(kPadDown); pad(kPadRight); pad(kPadRight); pad(kPadA); // d
+    PSY_CHECK(p.chat.input_text == "d");
+    pad(kPadB); // Cancel leaves the original filter untouched.
+    PSY_CHECK(!p.chat.open && p.list.subtitle.find("Search: Type a name") == 0);
+    pad(kPadX);
+    pad(kPadDown); pad(kPadRight); pad(kPadRight); pad(kPadA);
+    pad(kPadUp); pad(kPadUp); pad(kPadLeft); pad(kPadA); // Done
+    PSY_CHECK(!p.chat.open && p.list.subtitle.find("Search: d") == 0);
+    for (const auto& name : p.list.items) PSY_CHECK(name.find('d') != std::string::npos || name.find('D') != std::string::npos);
 }
 
 void test_character_during_jump() {

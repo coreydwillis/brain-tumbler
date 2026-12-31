@@ -922,24 +922,27 @@ private:
 
         if (panel_ == Panel::Characters) {
             if (back && !character_search_.empty()) {
+                const auto selected_character = current_character_row();
                 character_search_.clear();
-                selected_ = 0;
+                restore_character_row(selected_character);
                 return;
             }
             if ((keys.pad & ~prev_.pad & kPadX) != 0) {
                 start_typing(Field::CharacterSearch, character_search_);
                 return;
             }
-            const std::string before = character_search_;
+            std::string next_search = character_search_;
             if (!keys.alt) {
-                if (repeat(keys.backspace, prev_.backspace, dt, backspace_sec_) && !character_search_.empty())
-                    character_search_.pop_back();
+                if (repeat(keys.backspace, prev_.backspace, dt, backspace_sec_) && !next_search.empty())
+                    next_search.pop_back();
                 for (char c : typed_characters(keys, prev_)) {
-                    if (character_search_.size() < 48) character_search_.push_back(c);
+                    if (next_search.size() < 48) next_search.push_back(c);
                 }
             }
-            if (before != character_search_) {
-                selected_ = 0;
+            if (next_search != character_search_) {
+                const auto selected_character = current_character_row();
+                character_search_ = std::move(next_search);
+                restore_character_row(selected_character);
                 return;
             }
         }
@@ -1264,6 +1267,18 @@ private:
             }), out.end());
         }
         return out;
+    }
+    std::optional<std::size_t> current_character_row() const {
+        const auto list = character_rows();
+        if (selected_ < 0 || static_cast<std::size_t>(selected_) >= list.size()) return std::nullopt;
+        return list[static_cast<std::size_t>(selected_)];
+    }
+    void restore_character_row(std::optional<std::size_t> character) {
+        selected_ = 0;
+        if (!character) return;
+        const auto list = character_rows();
+        const auto found = std::find(list.begin(), list.end(), *character);
+        if (found != list.end()) selected_ = static_cast<int>(found - list.begin());
     }
     std::vector<std::string> character_titles() const {
         const std::vector<std::size_t> list = character_rows();
@@ -1665,9 +1680,10 @@ private:
 
     void finish_typing(EngineAdapter& adapter) {
         if (field_ == Field::CharacterSearch) {
+            const auto selected_character = current_character_row();
             character_search_ = typed_.substr(0, 48);
             panel_ = typing_back_;
-            selected_ = 0;
+            restore_character_row(selected_character);
             error_.clear();
             return;
         }
