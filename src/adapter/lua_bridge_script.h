@@ -1600,13 +1600,14 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.progress_label = "DROP " + std::to_string(timer) + "s";
         } else if (rs == RoundState::Active) {
             bool outside_storm = false;
+            double dist = 0.0;
             int edge_m = 0;
             const bool has_position = net.has_player_state(me_idx);
             if (has_position) {
                 const auto& ps = net.latest_player_state(me_idx);
                 const double dx = ps.position.x - zx;
                 const double dz = ps.position.z - zz;
-                const double dist = std::sqrt(dx * dx + dz * dz);
+                dist = std::sqrt(dx * dx + dz * dz);
                 outside_storm = (dist > zrad);
                 edge_m = static_cast<int>(std::ceil(std::abs(dist - zrad) / 100.0));
             }
@@ -1627,6 +1628,11 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             const double zstart = read_sync_double(gst, "brZoneStart", 2800.0);
             panel.progress_fraction = std::clamp(static_cast<float>((zrad - zend) / std::max(1.0, zstart - zend)), 0.0f, 1.0f);
             panel.progress_label = "SAFE ZONE " + std::to_string(rad_m) + "m";
+            if (has_position && zend > 0.0) {
+                panel.progress_label += dist <= zend
+                    ? "  |  IN FINAL ZONE"
+                    : "  |  " + std::to_string(static_cast<int>(std::ceil((dist - zend) / 100.0))) + "m TO FINAL ZONE";
+            }
             if (me_caught) {
                 panel.role_banner = out_banner("OUT! FLY AROUND AS A FIGMENT, OR /spectate");
             } else if (outside_storm) {
