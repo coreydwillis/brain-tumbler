@@ -54,7 +54,7 @@ from ..core.graphics import (  # noqa: E402
     find_linux_graphics_library,
     load_enhanced_graphics,
 )
-from ..core import flatpak, hosting, multiplayer, online, problem_report, recomp  # noqa: E402
+from ..core import flatpak, hosting, multiplayer, online, problem_report, recomp, settings_search  # noqa: E402
 from ..core.screen import is_old_wrong_size, is_steam_deck, read_screen_modes, real_size  # noqa: E402
 from ..core.settings import (  # noqa: E402
     PRESET_RESOLUTIONS,
@@ -285,17 +285,30 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.tab_list.set_size_request(220, -1)
         self.tab_list.connect("row-selected", self._on_tab_selected)
         sidebar_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        self.search_entry = Gtk.SearchEntry(placeholder_text="Find a setting…", margin_start=10, margin_end=10, margin_top=10)
-        self.search_entry.connect("search-changed", lambda e: self._on_search_changed(e.get_text()))
-        sidebar_col.append(self.search_entry)
         sidebar_col.append(self.tab_list)
         self.sidebar = Gtk.Box()
         self.sidebar.append(sidebar_col)
         self.sidebar.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
         body = Gtk.Box()
+        body.set_vexpand(True)
         body.append(self.sidebar)
         body.append(self.view_stack)
-        toolbar.set_content(body)
+        settings_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Find a setting…", margin_start=10, margin_end=10, margin_top=10)
+        self.search_entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search settings"])
+        self._search_results = []
+        self.search_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        self.search_list.connect("row-activated", self._open_search_result)
+        self.search_scroll = Gtk.ScrolledWindow(max_content_height=220, propagate_natural_height=True,
+                                               margin_start=10, margin_end=10, visible=False)
+        self.search_scroll.set_child(self.search_list)
+        self.search_entry.connect("search-changed", lambda e: self._on_search_changed(e.get_text()))
+        self.search_entry.connect("activate", lambda *_: self._activate_first_search_result())
+        self.search_entry.connect("stop-search", lambda *_: self.search_entry.set_text(""))
+        settings_body.append(self.search_entry)
+        settings_body.append(self.search_scroll)
+        settings_body.append(body)
+        toolbar.set_content(settings_body)
 
         # In a narrow window the tabs move to the bottom
         switcher_bar = Adw.ViewSwitcherBar(stack=self.view_stack)
@@ -1380,6 +1393,9 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
     def _on_tab_selected(self, _list, row) -> None:
         if row is not None:
+            if hasattr(self, "search_entry"):
+                self.search_entry.set_text("")
+                self.search_scroll.set_visible(False)
             self.view_stack.set_visible_child_name(row.get_name())
             if row.get_name() == "hosting":
                 self._reload_hosting()
@@ -1387,24 +1403,47 @@ class PsychonautsWindow(Adw.ApplicationWindow):
                 self.cut_content_page.reload()
 
     def _on_search_changed(self, text: str) -> None:
-        q = (text or "").strip().lower()
-        if not q:
+        self._search_results = settings_search.search(text)
+        child = self.search_list.get_first_child()
+        while child is not None:
+            next_child = child.get_next_sibling()
+            self.search_list.remove(child)
+            child = next_child
+        if not text.strip():
+            self.search_scroll.set_visible(False)
             return
-        keywords = (
-            (3, ("accessibility", "accessible", "invincibility", "subtitles", "audio volume", "camera shake")),
-            (0, ("display", "resolution", "fullscreen", "vsync", "gamma", "framerate", "fps")),
-            (1, ("graphics", "lod", "fog", "fov", "shadow", "bloom", "fsaa", "fsfx", "shading", "draw", "anisotropic", "msaa", "blur")),
-            (2, ("camera", "control", "invert", "mouse", "gamepad", "xbox", "playstation", "switch", "deadzone", "rumble", "key", "bind")),
-            (4, ("gameplay", "cheat", "gravity", "speed", "size", "health", "damage", "life", "lives", "ammo", "power", "item", "animal", "enemy", "enemies")),
-            (5, ("fix", "bug", "raz", "boyd", "fred", "butcher", "cleaver", "openal", "gamescope", "wayland")),
-            (6, ("launch", "engine", "recomp", "gog", "folder", "args", "reset")),
-            (7, ("hosting", "multiplayer", "room", "password", "import", "export", "json", "server", "rules")),
-            (8, ("cut content", "ps2", "disc", "iso", "level", "unused")),
-        )
-        for tab_idx, words in keywords:
-            if any(w in q or q in w for w in words):
-                self._show_tab(tab_idx)
-                return
+        if not self._search_results:
+            label = Gtk.Label(label="No settings found", xalign=0, margin_start=12, margin_top=8, margin_bottom=8)
+            self.search_list.append(label)
+            self.search_list.get_row_at_index(0).set_activatable(False)
+        for tab, title, _ in self._search_results:
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_start=12, margin_top=6, margin_bottom=6)
+            box.append(Gtk.Label(label=title, xalign=0))
+            category = Gtk.Label(label=tab.replace("-", " ").title(), xalign=0)
+            category.add_css_class("dim-label")
+            box.append(category)
+            self.search_list.append(box)
+        self.search_scroll.set_visible(True)
+
+    def _activate_first_search_result(self) -> None:
+        self._on_search_changed(self.search_entry.get_text())
+        if self._search_results:
+            self._open_search_result(self.search_list, self.search_list.get_row_at_index(0))
+
+    def _open_search_result(self, _list, row) -> None:
+        index = row.get_index()
+        if index < 0 or index >= len(self._search_results):
+            return
+        tab = self._search_results[index][0]
+        child = self.tab_list.get_first_child()
+        while child is not None:
+            if child.get_name() == tab:
+                self.tab_list.select_row(child)
+                self.view_stack.set_visible_child_name(tab)
+                break
+            child = child.get_next_sibling()
+        self.search_entry.set_text("")
+        self.search_scroll.set_visible(False)
 
     def _show_home(self) -> None:
         self._refresh_home_status()

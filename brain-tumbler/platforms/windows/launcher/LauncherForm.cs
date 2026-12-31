@@ -335,6 +335,7 @@ namespace BrainTumbler
             nav.Bounds = new Rectangle(12, 110, NavW, H - 110 - 68);
             nav.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
             Controls.Add(nav);
+            BuildSettingsSearch();
 
             content.Bounds = new Rectangle(NavW + 20, 110, W - NavW - 36, H - 110 - 68);
             content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
@@ -385,7 +386,7 @@ namespace BrainTumbler
                 AccessibleName = title,
                 AccessibleRole = AccessibleRole.PageTab,
                 Glyph = glyph,
-                Bounds = new Rectangle(4, idx * 42, NavW - 8, 36),
+                Bounds = new Rectangle(4, 62 + idx * 42, NavW - 8, 36),
             };
             item.Click += (o, e) => ShowPage(idx);
             nav.Controls.Add(item);
