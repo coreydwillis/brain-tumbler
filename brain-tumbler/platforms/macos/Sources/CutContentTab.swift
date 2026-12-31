@@ -158,16 +158,16 @@ struct CutContentSections: View {
                     ForEach(prototypes) { Text($0.title).tag($0.id) }
                 } label: {
                     Text("Prototype Level")
-                    Text(prototypes.first { $0.id == prototypePicked }?.about ?? "")
+                    Text("Choose a level to add to the game.")
                 }
-                row("Prepare Level", "Adds the selected experimental level to the game folder.") {
-                    Button("Prepare") { preparePrototype() }
+                row("Add Level", "Prepares the selected level automatically.") {
+                    Button("Add Level") { preparePrototype() }
                 }
             }
         } header: {
             Text("Xbox Prototypes")
         } footer: {
-            Text("Experimental level visits without saving or story progression. December scenes still need conversion.")
+            Text("Explore prototype levels without saving or story progression.")
         }
         .disabled(busy || changingFiles)
         .onAppear { work { _ in } }
@@ -206,24 +206,25 @@ struct CutContentSections: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url?.path else { return }
-        work(done: "Prototype levels loaded.") { _ in
+        work(done: "") { _ in
             let found = try CutContent.scanPrototype(folder: folder)
             DispatchQueue.main.async {
                 prototypeFolder = folder
-                prototypes = found
-                prototypePicked = found.first?.id ?? ""
+                prototypes = found.filter { $0.about != "Scene conversion required" }
+                prototypePicked = prototypes.first?.id ?? ""
+                if prototypes.isEmpty {
+                    notify("No levels from this prototype can be added yet. Try the February 2005 prototype.")
+                } else if prototypes.count < found.count {
+                    notify("Some levels from this prototype are not available yet.")
+                }
             }
         }
     }
 
     private func preparePrototype() {
         guard let level = prototypes.first(where: { $0.id == prototypePicked }) else { return }
-        guard level.about != "Scene conversion required" else {
-            notify("This scene needs a version conversion before the PC game can load it.")
-            return
-        }
         let folder = prototypeFolder
-        work(done: "The experimental level was added to the level list.") { game in
+        work(done: "The level was added to the level list.") { game in
             try CutContent.addPrototype(folder: folder, gameDir: game, level: level.id)
         }
     }

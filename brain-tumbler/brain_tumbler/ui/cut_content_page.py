@@ -61,14 +61,13 @@ class CutContentPage(Adw.PreferencesPage):
         self.add(group)
         group = Adw.PreferencesGroup(
             title="Xbox Prototypes",
-            description="Experimental level visits without saving or story progression. December scenes still need conversion.",
+            description="Explore prototype levels without saving or story progression.",
         )
         self.prototype_choose, self.prototype_choose_button = self._button_row(
             "Prototype Folder", "Pick a folder with one Xbox prototype image (.iso or .bin). Any folder name works; pick one prototype at a time.", "Choose…", self._choose_prototype)
-        self.prototype_row = make_combo_row("Prototype Level", [], "")
-        self.prototype_row.connect("notify::selected", lambda *_: self._prototype_about())
+        self.prototype_row = make_combo_row("Prototype Level", [], "Choose a level to add to the game.")
         self.prototype_add, self.prototype_add_button = self._button_row(
-            "Prepare Level", "Adds the selected experimental level to the game folder.", "Prepare", self._add_prototype)
+            "Add Level", "Prepares the selected level automatically.", "Add Level", self._add_prototype)
         self._prototypes: list[cut_content.CutLevel] = []
         self._prototype_folder: Path | None = None
         for row in (self.prototype_choose, self.prototype_row, self.prototype_add):
@@ -142,32 +141,28 @@ class CutContentPage(Adw.PreferencesPage):
 
             def show(found: list[cut_content.CutLevel]) -> bool:
                 self._prototype_folder = Path(folder)
-                self._prototypes = found
-                self.prototype_row.set_model(Gtk.StringList.new([level.title for level in found]))
-                self.prototype_row.set_visible(bool(found))
-                self.prototype_add.set_visible(bool(found))
-                self._prototype_about()
+                self._prototypes = [level for level in found if level.about != "Scene conversion required"]
+                self.prototype_row.set_model(Gtk.StringList.new([level.title for level in self._prototypes]))
+                self.prototype_row.set_visible(bool(self._prototypes))
+                self.prototype_add.set_visible(bool(self._prototypes))
+                if not self._prototypes:
+                    self._notify("No levels from this prototype can be added yet. Try the February 2005 prototype.")
+                elif len(self._prototypes) < len(found):
+                    self._notify("Some levels from this prototype are not available yet.")
                 return False
 
             self._work(lambda: GLib.idle_add(show, cut_content.scan_prototype(folder)))
 
         Gtk.FileDialog(title="Choose a Folder With One Xbox Prototype Image (.iso or .bin)").select_folder(self.get_root(), None, opened)
 
-    def _prototype_about(self) -> None:
-        index = self.prototype_row.get_selected()
-        self.prototype_row.set_subtitle(self._prototypes[index].about if index < len(self._prototypes) else "")
-
     def _add_prototype(self) -> None:
         index = self.prototype_row.get_selected()
         if self._prototype_folder is None or index >= len(self._prototypes):
             return
         level = self._prototypes[index]
-        if level.about == "Scene conversion required":
-            self._notify("This scene needs a version conversion before the PC game can load it.")
-            return
         folder, game = self._prototype_folder, self._game_dir()
         self._work(lambda: cut_content.add_prototype(folder, game, level.name),
-                   done="The experimental level was added to the level list.")
+                   done="The level was added to the level list.")
 
     def convert(self, image: Path) -> None:
         def show(text: str, done: float | None) -> bool:
