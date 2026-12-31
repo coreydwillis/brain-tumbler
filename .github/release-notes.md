@@ -1,7 +1,5 @@
 **Update together when playing multiplayer.** Use the same Brain Tumbler version as the host.
 
-**Coming from 2.0.3 or older?** Uninstall the old Windows copy or Flatpak first. On macOS replace the app, and on Debian or Arch install the new package. Settings start fresh. To keep co-op stories, follow the [migration steps](https://coreydwillis.github.io/brain-tumbler/docs/troubleshooting.html#two-copies-of-brain-tumbler-or-settings-that-are-gone).
-
 **Multiplayer requires protocol 13.** Version 2.1.11 cannot play with 2.1.10 or older. Server owners should update to [PsyNet 2.9.0](https://github.com/coreydwillis/psynet-server/releases/tag/v2.9.0) alongside the game.
 
 ## Changes since 2.1.10

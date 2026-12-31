@@ -6,7 +6,8 @@
 `.iso` or `.bin` images. The image stays in its original location. Brain Tumbler does not
 download or include game files.
 
-Choose a level and prepare it, then select it in the level list and choose **Play Level**.
+The picker shows levels whose scene versions can be prepared. Choose a level and select **Add Level**. Brain Tumbler prepares it automatically in the
+background. Then select it under **Installed Level** and choose **Play Level**.
 The February 2005 port is experimental. It combines the Xbox scene and compatible models
 and scripts with the corresponding PC pack. Textures and audio come from the PC game, and
 Xbox-only textures, audio and other files are not converted. Some objects or behavior may
@@ -24,9 +25,9 @@ before preparing or removing levels. **Remove Levels** removes the converted PS2
 levels that Brain Tumbler still owns. Files changed by another mod are left alone.
 
 The converter accepts a folder or image path on the command line.
-Scanning reads each level pack to identify its scene version and report whether
-preparation is available. This can take a few seconds. The December packs use
-scene versions 0x13B and 0x13C, which still require conversion.
+Scanning reads each level pack to identify its scene version. This can take a few seconds.
+The December packs use scene versions 0x13B and 0x13C, which are not yet supported by
+the converter.
 
 ```text
 cut-levels prototype-scan FOLDER_OR_IMAGE

@@ -17,7 +17,11 @@ namespace BrainTumbler
         readonly List<Control> cutLevelCards = new List<Control>();
         List<CutLevel> cutLevels = new List<CutLevel>();
         InkLabel lblDisc, lblCutLevel;
-        FluentCombo cbCutLevel;
+        FluentCombo cbCutLevel, cbPrototype;
+        FluentButton btnAddPrototype;
+        readonly List<Control> prototypeCards = new List<Control>();
+        List<CutLevel> prototypes = new List<CutLevel>();
+        string prototypeFolder;
         FluentButton btnMuseum, btnDisc, btnPlayCut, btnRemoveCut, btnPrototype;
         readonly WorkBar discBar = new WorkBar();
         bool cutContentBusy, changingCutLevels;
@@ -31,7 +35,8 @@ namespace BrainTumbler
             btnPlayCut = HostingButton("Play Level", true, PlayPickedLevel);
             btnRemoveCut = HostingButton("Remove", false, RemoveCutLevels);
             btnPrototype = HostingButton("Choose...", false, ChoosePrototype);
-            MatchWidths(btnMuseum, btnDisc, btnPlayCut, btnRemoveCut, btnPrototype);
+            btnAddPrototype = HostingButton("Add Level", true, AddPrototype);
+            MatchWidths(btnMuseum, btnDisc, btnPlayCut, btnRemoveCut, btnPrototype, btnAddPrototype);
 
             int y = AddHeading(page, "Museum", 4);
             y = AddNote(page, y, "Walk around the Main Lodge and read how Psychonauts changed between versions. Nothing is saved there.");
@@ -48,7 +53,11 @@ namespace BrainTumbler
             cutLevelCards.Add(AddRow(page, y + 128, "Play Level", "Starts single player in this level, with your gameplay options", btnPlayCut));
             cutLevelCards.Add(AddRow(page, y + 192, "Remove Levels", "Removes installed PS2 and Xbox levels that Brain Tumbler still owns", btnRemoveCut));
             y = AddHeading(page, "Xbox Prototypes", y + 260);
-            AddRow(page, y, "Prototype Folder", "Pick a folder with one Xbox prototype image (.iso or .bin). Any folder name works; pick one prototype at a time.", btnPrototype);
+            AddRow(page, y, "Prototype Folder", "Choose a folder containing your Xbox prototype image (.iso or .bin).", btnPrototype);
+            cbPrototype = new FluentCombo { Width = 250 };
+            prototypeCards.Add(AddRow(page, y + 64, "Prototype Level", "Choose a level to add to the game.", cbPrototype));
+            prototypeCards.Add(AddRow(page, y + 128, "Add Level", "Prepares the selected level automatically.", btnAddPrototype));
+            foreach (var card in prototypeCards) ShowRow(card, false);
             ShowCutLevels(cutLevels);
             return page;
         }
@@ -107,6 +116,10 @@ namespace BrainTumbler
         {
             string folder = FolderPicker.Select(this, "Choose a Folder With One Xbox Prototype Image (.iso or .bin)");
             if (string.IsNullOrEmpty(folder)) return;
+            prototypeFolder = null;
+            prototypes.Clear();
+            cbPrototype.Items.Clear();
+            foreach (var card in prototypeCards) ShowRow(card, false);
             SetCutContentBusy(true);
             Task.Factory.StartNew(() =>
             {
@@ -118,40 +131,27 @@ namespace BrainTumbler
                 {
                     SetCutContentBusy(false);
                     if (error != null) { MessageDialog.Show(this, "Xbox Prototypes", error, Severity.Error); return; }
-                    string selected = PickPrototype(found);
-                    if (selected != null)
-                        WorkOnCutLevels(game => CutContent.AddPrototype(folder, game, selected),
-                            "The experimental level was added to the level list.");
+                    prototypeFolder = folder;
+                    prototypes = found.Where(level => level.About != "Scene conversion required").ToList();
+                    cbPrototype.Items.Clear();
+                    foreach (var level in prototypes) cbPrototype.Items.Add(level.Title);
+                    if (prototypes.Count > 0) cbPrototype.SelectedIndex = 0;
+                    foreach (var card in prototypeCards) ShowRow(card, prototypes.Count > 0);
+                    if (prototypes.Count == 0)
+                        MessageDialog.Show(this, "Xbox Prototypes", "No levels from this prototype can be added yet. Try the February 2005 prototype.", Severity.Info);
+                    else if (prototypes.Count < found.Count)
+                        statusLabel.Text = "Some levels from this prototype are not available yet.";
                 });
             });
         }
 
-        string PickPrototype(List<CutLevel> levels)
+        void AddPrototype()
         {
-            using (var dialog = new Form { Text = "Xbox prototype levels", Width = 410, Height = 420,
-                StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false })
-            {
-                var list = new ListBox { Dock = DockStyle.Fill };
-                foreach (var level in levels) list.Items.Add(level.Title + " - " + level.About);
-                var help = new Label { Dock = DockStyle.Top, Height = 48,
-                    Text = "Choose a level to prepare. December scenes still need conversion." };
-                var add = new Button { Text = "Prepare Level", Dock = DockStyle.Bottom };
-                add.Click += (o, e) =>
-                {
-                    if (list.SelectedIndex < 0) return;
-                    var level = levels[list.SelectedIndex];
-                    if (level.About == "Scene conversion required")
-                    {
-                        MessageDialog.Show(dialog, "Xbox Prototypes", level.About, Severity.Info);
-                        return;
-                    }
-                    dialog.DialogResult = DialogResult.OK;
-                };
-                dialog.Controls.Add(list);
-                dialog.Controls.Add(help);
-                dialog.Controls.Add(add);
-                return dialog.ShowDialog(this) == DialogResult.OK ? levels[list.SelectedIndex].Name : null;
-            }
+            int index = cbPrototype.SelectedIndex;
+            if (string.IsNullOrEmpty(prototypeFolder) || index < 0 || index >= prototypes.Count) return;
+            string folder = prototypeFolder, level = prototypes[index].Name;
+            WorkOnCutLevels(game => CutContent.AddPrototype(folder, game, level),
+                "The level was added to the level list.");
         }
 
         // The bar is only in the row while it's working, so that the text has the whole width at other times
@@ -213,7 +213,7 @@ namespace BrainTumbler
         {
             cutContentBusy = busy;
             btnMuseum.Enabled = btnDisc.Enabled = btnPlayCut.Enabled = btnRemoveCut.Enabled = !busy;
-            btnPrototype.Enabled = !busy;
+            btnPrototype.Enabled = btnAddPrototype.Enabled = cbPrototype.Enabled = !busy;
         }
 
         void PlayPickedLevel()

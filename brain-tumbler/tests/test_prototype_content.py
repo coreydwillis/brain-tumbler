@@ -130,7 +130,7 @@ class PrototypeTests(unittest.TestCase):
     def test_old_scene_and_wrong_build_are_rejected(self) -> None:
         self.image.write_bytes(xbox_disc(0x13C))
         self.assertIn("Scene conversion required", self.run_tool("prototype-scan", self.image))
-        self.assertIn("version conversion", self.run_tool("prototype-add", self.image, self.game, "X04_CALI", ok=False))
+        self.assertIn("cannot be prepared", self.run_tool("prototype-add", self.image, self.game, "X04_CALI", ok=False))
         self.assertIn("different prototype", self.run_tool("prototype-add", self.image, self.game, "X05_CALI", ok=False))
         self.assertFalse((self.packs / "X04_CALI.ppf").exists())
 
@@ -141,7 +141,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertIn("prototype\tX04_CABU\tCABU\tScene conversion required", result)
         self.assertIn("different prototype", self.run_tool("prototype-add", self.image, self.game,
                                                           "X05_CABU", ok=False))
-        self.assertIn("version conversion", self.run_tool("prototype-add", self.image, self.game,
+        self.assertIn("cannot be prepared", self.run_tool("prototype-add", self.image, self.game,
                                                          "X04_CABU", ok=False))
         self.run_tool("prototype-add", self.image, self.game, "X05_CALI")
 

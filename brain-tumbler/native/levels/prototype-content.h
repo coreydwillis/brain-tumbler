@@ -273,7 +273,7 @@ Bytes gallery(Disc &disc, const fs::path &folder) {
  * experimental scene port. Xbox-only textures and audio are not converted. */
 Bytes build(Disc &disc, const std::string &code, const std::string &alias, const fs::path &folder) {
     PackParts xbox = parse(disc.read(code));
-    if (!pc_version(xbox.version)) throw Error("this scene needs a version conversion before the PC game can load it");
+    if (!pc_version(xbox.version)) throw Error("This level cannot be prepared from this prototype yet. Try another level or the February 2005 prototype.");
     fs::path base = find_file(folder, code + ".ppf");
     if (base.empty()) throw Error("the corresponding PC level pack is missing");
     Pack pc(read_file(base));
