@@ -1481,8 +1481,11 @@ namespace BrainTumbler
                 Severity.Warning, "Continue")) return;
             // Flush pending settings before the backup, then prevent writes until
             // the elevated worker has finished.
-            saveDebounce.Stop();
-            SaveImmediate();
+            if (saveDebounce.Enabled)
+            {
+                saveDebounce.Stop();
+                SaveImmediate();
+            }
             pcCdPatchBusy = true;
             Enabled = false;
             statusLabel.Text = "Preparing PC CD update...";
