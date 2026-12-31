@@ -1058,7 +1058,7 @@ void test_character_search() {
     PSY_CHECK(!p.chat.open && p.list.subtitle.find("Search: Type a name") == 0);
     pad(kPadX);
     pad(kPadDown); pad(kPadRight); pad(kPadRight); pad(kPadA);
-    pad(kPadUp); pad(kPadUp); pad(kPadLeft); pad(kPadA); // Done
+    pad(kPadUp); pad(kPadUp); pad(kPadUp); pad(kPadLeft); pad(kPadA); // Done
     PSY_CHECK(!p.chat.open && p.list.subtitle.find("Search: d") == 0);
     for (const auto& name : p.list.items) PSY_CHECK(name.find('d') != std::string::npos || name.find('D') != std::string::npos);
 }
