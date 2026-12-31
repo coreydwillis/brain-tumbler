@@ -204,8 +204,8 @@ inline constexpr int emote_anim_ticks(std::string_view anim) {
     // Retargeted camper laughs are 69 frames at 30 fps. The cower is 31 frames.
     constexpr std::string_view laugh = "/psycoop_laugh.jan";
     constexpr std::string_view cower = "/psycoop_cower.jan";
-    if (anim.size() >= laugh.size() && anim.substr(anim.size() - laugh.size()) == laugh) return 138;
-    if (anim.size() >= cower.size() && anim.substr(anim.size() - cower.size()) == cower) return 62;
+    if (anim.size() >= laugh.size() && anim.substr(anim.size() - laugh.size()) == laugh) return 69;
+    if (anim.size() >= cower.size() && anim.substr(anim.size() - cower.size()) == cower) return 31;
     // Dogen's taunt and cower run longer than the default emote window.
     if (anim == "anims/dogen/treemad.jan") return 140;
     if (anim == "anims/dogen/cower1.jan") return 105;

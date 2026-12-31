@@ -2260,9 +2260,9 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 7) == "anims/dogen/celebrate.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 3) == "anims/dogen/treemad.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 5) == "anims/dogen/cower1.jan");
-        PSY_CHECK(emote_anim_ticks("anims/sasha/psycoop_laugh.jan") == 138);
-        PSY_CHECK(emote_anim_ticks("anims/gloria/psycoop_cower.jan") == 62);
-        PSY_CHECK(emote_anim_ticks("anims/knifethrower/psycoop_laugh.jan") == 138);
+        PSY_CHECK(emote_anim_ticks("anims/sasha/psycoop_laugh.jan") == 69);
+        PSY_CHECK(emote_anim_ticks("anims/gloria/psycoop_cower.jan") == 31);
+        PSY_CHECK(emote_anim_ticks("anims/knifethrower/psycoop_laugh.jan") == 69);
         PSY_CHECK(emote_anim_ticks("anims/dogen/treemad.jan") == 140);
         PSY_CHECK(emote_anim_ticks("anims/dogen/cower1.jan") == 105);
         PSY_CHECK(emote_anim_ticks("anims/flamencodancer/fldancer_dance.jan") == 122);
