@@ -487,6 +487,10 @@ void test_places_and_other_looks() {
         __psycoop_level = "BVRB"
         play({p2 = {"anims/dartnew/palmbomb_end.jan", 2048}}, 0.05)
         assert(count("BVPalmBombFX") == 1)
+        play({p2 = {"anims/dartnew/hop_water.jan#1", 0, 10, 20, 30}}, 0.1)
+        assert(count("BVSplashFX") == 1 and seen.BVSplashFX.last.x == 10 and seen.BVSplashFX.last.y == 25)
+        play({p2 = {"anims/dartnew/standstill.jan"}}, 6)
+        assert(#playing() == 0 and next(__psycoop_fx_live) == nil)
         __psycoop_level = "CAMA"
 
         -- A downed teammate glows until they're up, and a revived one for a moment
