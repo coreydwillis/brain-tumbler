@@ -996,6 +996,11 @@ void test_royale_zone_surface() {
     auto panel = build_mode_hud_panel(lobby.net[1], gm);
     REQUIRE(panel.role_banner.find("IN SAFE ZONE") == 0 && panel.center_alert.empty());
     REQUIRE(panel.role_banner.find("m TO EDGE") != std::string::npos);
+    lobby.net[1].session().global_sync_table().set("brHits", std::int64_t{3});
+    lobby.net[1].session().player_sync_table(1).set("hitsLeft", std::int64_t{3});
+    panel = build_mode_hud_panel(lobby.net[1], gm);
+    REQUIRE(panel.role_banner.find("3 HITS LEFT") == 0 && panel.role_banner.find("m TO EDGE") != std::string::npos);
+    lobby.net[1].session().global_sync_table().set("brHits", std::int64_t{0});
     lobby.place(1, zx + radius + 100.0f, zz);
     lobby.run(12);
     panel = build_mode_hud_panel(lobby.net[1], gm);

@@ -1635,6 +1635,7 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             } else if (hits > 0) {
                 const std::int64_t left = read_sync_int(net.session().player_sync_table(me_idx), "hitsLeft", hits);
                 panel.role_banner = std::to_string(left) + (left == 1 ? " HIT LEFT. DON'T GET HIT!" : " HITS LEFT") + "  [LMB/RMB] BATTLE RIVALS!";
+                if (has_position) panel.role_banner += "  |  " + std::to_string(edge_m) + "m TO EDGE";
             } else {
                 panel.role_banner = has_position ? "IN SAFE ZONE (" + std::to_string(edge_m) + "m TO EDGE) - [LMB/RMB] BATTLE RIVALS!"
                                                  : "SAFE ZONE - [LMB/RMB] BATTLE RIVALS!";
