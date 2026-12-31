@@ -1600,14 +1600,15 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.progress_label = "DROP " + std::to_string(timer) + "s";
         } else if (rs == RoundState::Active) {
             bool outside_storm = false;
-            int dist_m = 0;
-            if (net.has_player_state(me_idx)) {
+            int edge_m = 0;
+            const bool has_position = net.has_player_state(me_idx);
+            if (has_position) {
                 const auto& ps = net.latest_player_state(me_idx);
                 const double dx = ps.position.x - zx;
                 const double dz = ps.position.z - zz;
                 const double dist = std::sqrt(dx * dx + dz * dz);
-                dist_m = static_cast<int>(dist / 100.0);
                 outside_storm = (dist > zrad);
+                edge_m = static_cast<int>(std::ceil(std::abs(dist - zrad) / 100.0));
             }
             const int rad_m = std::max(1, static_cast<int>(zrad / 100.0));
             panel.accent = me_caught ? ModeHudAccent::Red : (outside_storm ? ModeHudAccent::Red : ModeHudAccent::Gold);
@@ -1629,13 +1630,15 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             if (me_caught) {
                 panel.role_banner = out_banner("OUT! FLY AROUND AS A FIGMENT, OR /spectate");
             } else if (outside_storm) {
-                panel.role_banner = "OUTSIDE STORM (" + std::to_string(dist_m) + "m)! RUN TO GOLDEN BEACON!";
+                panel.role_banner = "OUTSIDE SAFE ZONE (" + std::to_string(edge_m) + "m TO EDGE) - RUN TO GOLDEN BEACON!";
                 panel.center_alert = "WARNING: PSYCHIC STORM! GET INSIDE THE SAFE ZONE!";
             } else if (hits > 0) {
                 const std::int64_t left = read_sync_int(net.session().player_sync_table(me_idx), "hitsLeft", hits);
                 panel.role_banner = std::to_string(left) + (left == 1 ? " HIT LEFT. DON'T GET HIT!" : " HITS LEFT") + "  [LMB/RMB] BATTLE RIVALS!";
+                if (has_position) panel.role_banner += "  |  " + std::to_string(edge_m) + "m TO EDGE";
             } else {
-                panel.role_banner = "IN SAFE ZONE (" + std::to_string(dist_m) + "m) - [LMB/RMB] BATTLE RIVALS!";
+                panel.role_banner = has_position ? "IN SAFE ZONE (" + std::to_string(edge_m) + "m TO EDGE) - [LMB/RMB] BATTLE RIVALS!"
+                                                 : "SAFE ZONE - [LMB/RMB] BATTLE RIVALS!";
             }
         } else {
             panel.accent = ModeHudAccent::Gold;
