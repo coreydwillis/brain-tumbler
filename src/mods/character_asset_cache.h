@@ -1126,7 +1126,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v27";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v28";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -2118,6 +2118,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/gloria/gloriatalka.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/gloria/psycoop_dance.jan"},
             {"anims/fred_bonaparte/bona_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/fred_bonaparte/psycoop_dance.jan"},
             {"anims/napoleon/nap_stand_game_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/napoleon/psycoop_dance.jan"},
+            {"anims/jasper/breathidle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/jasper/psycoop_dance.jan"},
+            {"anims/phantom/phantom_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/phantom/psycoop_dance.jan"},
+            {"anims/knifethrower/breathe_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/knifethrower/psycoop_dance.jan"},
             // Follow gestures use the same target skeletons as the dance retargets above.
             {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lili/psycoop_follow.jan"},
             {"anims/benny/breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/benny/psycoop_follow.jan"},
@@ -2300,7 +2303,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v27\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v28\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
