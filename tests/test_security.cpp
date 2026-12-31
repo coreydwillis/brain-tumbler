@@ -2255,6 +2255,7 @@ int main() {
         PSY_CHECK(dalmatian && CharacterRegistry::select_emote_voice(*dalmatian, 0).cue == "BVDA052DA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 0).bank == "bvvoice");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 6).cue == "BVDA006DA");
+        PSY_CHECK(emote_anim_ticks("anims/dartnew/idle_bowandwave.jan") == 323);
         PSY_CHECK(emote_anim_ticks("anims/dogen/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 1) == "anims/dogen/celebrate.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 7) == "anims/dogen/celebrate.jan");
@@ -2263,11 +2264,20 @@ int main() {
         PSY_CHECK(emote_anim_ticks("anims/sasha/psycoop_laugh.jan") == 69);
         PSY_CHECK(emote_anim_ticks("anims/gloria/psycoop_cower.jan") == 31);
         PSY_CHECK(emote_anim_ticks("anims/knifethrower/psycoop_laugh.jan") == 69);
-        PSY_CHECK(emote_anim_ticks("anims/dogen/treemad.jan") == 140);
-        PSY_CHECK(emote_anim_ticks("anims/dogen/cower1.jan") == 105);
-        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/fldancer_dance.jan") == 122);
-        PSY_CHECK(emote_anim_ticks("anims/milladancers/dancer_cheering_extended.jan") == 100);
-        PSY_CHECK(emote_anim_ticks("anims/milla/milla_psi_confusion.jan") == 90);
+        PSY_CHECK(emote_anim_ticks("anims/dogen/treemad.jan") == 269);
+        PSY_CHECK(emote_anim_ticks("anims/dogen/cower1.jan") == 199);
+        PSY_CHECK(emote_anim_ticks("anims/dogen/celebrate.jan") == 91);
+        PSY_CHECK(emote_anim_ticks("anims/bobby/a_taunt02.jan") == 106);
+        PSY_CHECK(emote_anim_ticks("anims/bobby/a_taunt01.jan") == 141);
+        PSY_CHECK(emote_anim_ticks("anims/gman/signwave.jan") == 243);
+        PSY_CHECK(emote_anim_ticks("anims/gman/plungertrumpet.jan") == 120);
+        PSY_CHECK(emote_anim_ticks("anims/butcher/butcher_bellylaugh.jan") == 123);
+        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/fldancer_dance.jan") == 234);
+        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/cheerleader_cheer.jan") == 267);
+        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/lampita_cry.jan") == 137);
+        PSY_CHECK(emote_anim_ticks("anims/milladancers/dancer_cheering_extended.jan") == 150);
+        PSY_CHECK(emote_anim_ticks("anims/milladancers/dancer_bubble_taunt.jan") == 190);
+        PSY_CHECK(emote_anim_ticks("anims/milla/milla_psi_confusion.jan") == 163);
         PSY_CHECK(emote_anim_ticks("anims/campkids/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         // Without a line that fits, a character makes a sound instead of saying something else
         const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");

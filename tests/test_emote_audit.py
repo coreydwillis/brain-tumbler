@@ -11,6 +11,23 @@ import audit_emotes as audit
 
 
 class EmoteAuditTests(unittest.TestCase):
+    def test_native_lengths_check_headers(self):
+        class Package:
+            files = {"good": True, "bad": True, "invalid": True}
+
+            def read(self, path):
+                if path == "invalid":
+                    return b"XAJP"
+                return b"XAJP" + struct.pack("<I", 201) + b"\0\0" + struct.pack("<H", 90) + b"\0" * 6
+
+        tables = ('// Native .jan lengths\n'
+                  'if (anim == "good") return 90;\n'
+                  'if (anim == "bad") return 80;\n'
+                  'if (anim == "invalid") return 90;\n'
+                  'if (anim == "missing") return 90;')
+        self.assertEqual(audit.native_lengths(tables, Package()),
+                         [("bad", "frame count differs"), ("invalid", "unsupported header"),
+                          ("missing", "missing from package")])
     def test_all_characters_and_dogen_choices(self):
         mods = ROOT / "src/mods"
         rows = list(audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
