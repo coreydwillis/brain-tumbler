@@ -98,8 +98,9 @@ namespace BrainTumbler
 
         // Game
         TextField tbGameDir, tbExtraArgs;
-        FluentButton btnGogInstall;
-        bool gogInstallerFound;
+        FluentButton btnGogInstall, btnPcCdPatch;
+        RowCard pcCdPatchRow;
+        bool gogInstallerFound, pcCdPatchBusy;
 
         // Bottom buttons
         FluentButton btnPlay;
@@ -111,6 +112,7 @@ namespace BrainTumbler
         bool updating;
         readonly Timer gameWatch = new Timer { Interval = 500 };
         bool gameSeen, gamePlaying, gameMultiplayer;
+        System.Threading.Mutex gameStartLock;
         DateTime gameStarted, gameLastSeen;
         readonly string overrideGameDir;
 
@@ -891,6 +893,11 @@ namespace BrainTumbler
 
             AddRow(page, y, "GOG Backup Installer", "Install the game from setup_psychonauts_*.exe and its .bin files", btnGogInstall);
             y += 72;
+            btnPcCdPatch = Theme.Button("Apply 1.04...", false);
+            btnPcCdPatch.Click += (o, e) => ApplyPcCdPatch();
+            pcCdPatchRow = AddRow(page, y, "PC CD Update", "Back up the original files and run your verified official patch.", btnPcCdPatch);
+            ShowRow(pcCdPatchRow, false);
+            y += 72;
 
             y = AddHeading(page, "Extra Launch Arguments", y);
             var argsCard = AddCard(page, y, 64);
@@ -1377,14 +1384,14 @@ namespace BrainTumbler
 
         void ScheduleSave()
         {
-            if (loading) return;
+            if (loading || pcCdPatchBusy) return;
             saveDebounce.Stop();
             saveDebounce.Start();
         }
 
         void SaveImmediate()
         {
-            if (loading || !AutomaticChecks) return;
+            if (loading || pcCdPatchBusy || !AutomaticChecks) return;
             DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
             Collect(out s, out f, out c, out eg, out g);
             try
@@ -1446,9 +1453,64 @@ namespace BrainTumbler
             }));
         }
 
+        void ApplyPcCdPatch()
+        {
+            if (pcCdPatchBusy) return;
+            if (GameRunning())
+            {
+                MessageDialog.Show(this, "PC CD Update", "Close Psychonauts before updating the PC CD installation.", Severity.Warning);
+                return;
+            }
+            string game = tbGameDir.Text.Trim();
+            if (!PcCdPatch.IsUnpatched(game))
+            {
+                MessageDialog.Show(this, "PC CD Update", "Choose a verified unpatched 2005 PC CD installation first.", Severity.Warning);
+                return;
+            }
+            string installer;
+            using (var dialog = new OpenFileDialog {
+                Title = "Choose the Official Psychonauts 1.04 Patch",
+                Filter = "Windows patch (*.exe)|*.exe",
+                CheckFileExists = true
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                installer = dialog.FileName;
+            }
+            if (!MessageDialog.Ask(this, "Apply PC CD Update",
+                "Brain Tumbler will verify your patch and back up the original files in a protected Windows folder. Windows may ask for administrator permission. In the patch wizard, select this folder:\n\n" + game,
+                Severity.Warning, "Continue")) return;
+            // Flush pending settings before the backup, then prevent writes until
+            // the elevated worker has finished.
+            if (saveDebounce.Enabled)
+            {
+                saveDebounce.Stop();
+                SaveImmediate();
+            }
+            pcCdPatchBusy = true;
+            Enabled = false;
+            statusLabel.Text = "Preparing PC CD update...";
+            Task.Factory.StartNew(() => PcCdPatch.RunElevated(game, installer)).ContinueWith(t => OnUi(() =>
+            {
+                pcCdPatchBusy = false;
+                Enabled = true;
+                statusLabel.Text = "";
+                if (t.IsFaulted)
+                    MessageDialog.Show(this, "PC CD Update", t.Exception.GetBaseException().Message, Severity.Error);
+                else if (t.Result != null)
+                    MessageDialog.Show(this, "PC CD Update", "Version 1.04 was detected. The original files are backed up here:\n\n" + t.Result, Severity.Success);
+                else
+                    MessageDialog.Show(this, "PC CD Update", "The update did not complete. Check the update message for details.", Severity.Warning);
+                var names = LauncherCore.ListProfileNames(game);
+                UpdateStatusBars(LauncherCore.IsValidGameDir(game), names.Count, names);
+            }));
+        }
+
         void UpdateStatusBars(bool validGame, int profiles, List<string> names)
         {
             var gameDir = tbGameDir.Text.Trim();
+            if (pcCdPatchRow != null)
+                ShowRow(pcCdPatchRow, validGame && PcCdPatch.IsUnpatched(gameDir));
             if (validGame)
             {
                 gameStatusBar.Severity = Severity.Success;
@@ -1696,12 +1758,29 @@ namespace BrainTumbler
         }
 
         // Shows on the front page that the game is starting. `start` returns false if it already said why it can't.
+        void ReleaseGameStartLock()
+        {
+            PcCdPatch.ReleaseOperation(gameStartLock);
+            gameStartLock = null;
+        }
+
         void StartGame(bool multiplayerMode, Func<bool> start)
         {
             if (gameWatch.Enabled) return;
+            if (pcCdPatchBusy)
+            {
+                MessageDialog.Show(this, "PC CD Update", "Wait for the PC CD update to finish before launching.", Severity.Info);
+                return;
+            }
             if (changingCutLevels)
             {
                 MessageDialog.Show(this, "Cut Content", "Wait for the level files to finish updating.", Severity.Info);
+                return;
+            }
+            gameStartLock = PcCdPatch.TryAcquireOperation();
+            if (gameStartLock == null)
+            {
+                MessageDialog.Show(this, "PC CD Update", "Another launcher is starting the game or updating the PC CD installation. Please wait.", Severity.Info);
                 return;
             }
             gamePlaying = gameSeen = false;
@@ -1710,10 +1789,19 @@ namespace BrainTumbler
             if (!GameRunning())
             {
                 homePanel.SetGameState(multiplayerMode, "Starting...", multiplayerMode ? "Opening the brain..." : "Starting Psychonauts...", true);
-                if (!start())
+                try
                 {
-                    homePanel.ClearGameState();
-                    return;
+                    if (!start())
+                    {
+                        ReleaseGameStartLock();
+                        homePanel.ClearGameState();
+                        return;
+                    }
+                }
+                catch
+                {
+                    ReleaseGameStartLock();
+                    throw;
                 }
             }
             WatchGame();
@@ -1746,6 +1834,7 @@ namespace BrainTumbler
             var now = DateTime.UtcNow;
             if (GameRunning(out window))
             {
+                ReleaseGameStartLock();
                 gameSeen = true;
                 gameLastSeen = now;
                 if (window && (now - gameStarted).TotalSeconds > 20) ForgetCutLevel(false);
@@ -1760,6 +1849,7 @@ namespace BrainTumbler
             double wait = gamePlaying ? 2 : gameSeen ? 8 : gameMultiplayer ? 60 : 20;
             if ((now - gameLastSeen).TotalSeconds < wait) return;
             gameWatch.Stop();
+            ReleaseGameStartLock();
             ForgetCutLevel();
             homePanel.ClearGameState();
             if (!gamePlaying)
@@ -1982,6 +2072,17 @@ namespace BrainTumbler
             }
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (pcCdPatchBusy && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                statusLabel.Text = "Wait for the PC CD update to finish.";
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             if (saveDebounce.Enabled)
@@ -1994,6 +2095,7 @@ namespace BrainTumbler
             Theme.Changed -= OnThemeChanged;
             saveDebounce.Dispose();
             onlineTimer.Dispose();
+            ReleaseGameStartLock();
             gameWatch.Dispose();
             hostingSave.Dispose();
             base.OnFormClosed(e);
