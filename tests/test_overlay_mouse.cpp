@@ -1322,6 +1322,27 @@ void test_frame_poll_and_puppet_cache() {
         assert(not __psycoop_role_markers[-1] and killed == 1)
         __psycoop_tick_local_frozen_marker()
         assert(killed == 1)
+        __psycoop_set_local_bomb(1)
+        __psycoop_tick_local_bomb_marker()
+        local bomb = __psycoop_role_markers[-2].ent
+        assert(bomb.visible == 1 and bomb.x == 10 and bomb.y == 255)
+        local time = 0
+        __psycoop_fx_now = function() return time end
+        local alpha
+        SetEntityAuraColor = function(e, r, g, b, a) if e == bomb then alpha = a end end
+        __psycoop_tick_local_bomb_marker()
+        local low = alpha
+        time = 0.25
+        __psycoop_tick_local_bomb_marker()
+        assert(low and alpha > low)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_local_bomb_marker()
+        assert(bomb.visible == 0)
+        __psycoop_photo_mode = 0
+        __psycoop_tick_local_bomb_marker()
+        assert(bomb.visible == 1)
+        __psycoop_set_local_bomb(0)
+        assert(not __psycoop_role_markers[-2] and killed == 2)
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
