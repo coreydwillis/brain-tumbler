@@ -34,6 +34,23 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(cues["loboto"], "ASAI009LO@asvoice")
         self.assertEqual(cues["butcher"], "MCAJ005BU@mcvoice")
 
+    def test_laugh_and_help_retargets_for_adults(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {(name, emote): anim for name, emote, anim, _, _ in rows}
+        cache = (mods / "character_asset_cache.h").read_text(encoding="utf-8")
+        for name, folder, idle, help_ in (("sasha", "sasha", "sasha/sasha_idle1", False),
+                                        ("gloria", "gloria", "gloria/gloriatalka", True),
+                                        ("fred", "fred_bonaparte", "fred_bonaparte/bona_idle", True),
+                                        ("fredtshirt", "fred_bonaparte", "fred_bonaparte/bona_idle", True),
+                                        ("napoleon", "napoleon", "napoleon/nap_stand_game_idle", False)):
+            for emote, motion, donor in [("Laugh", "laugh", "laugh01")] + ([("Help", "cower", "cower01")] if help_ else []):
+                output = f"anims/{folder}/psycoop_{motion}.jan"
+                self.assertEqual(animations[name, emote], output)
+                self.assertIn(f'{{"anims/{idle}.jan", "anims/campkids/breathe.jan", '
+                              f'"anims/campkids/{donor}.jan", "{output}"}}', cache)
+
     def test_laugh_and_help_retargets(self):
         mods = ROOT / "src/mods"
         rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
