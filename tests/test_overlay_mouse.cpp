@@ -571,6 +571,19 @@ void test_lava_sheet() {
         __psycoop_set_br_zone(11, 21, 31, 1000, 300) __psycoop_tick_br_zone()
         __psycoop_clear_br_zone()
         assert(not __psycoop_br_final_ent and not __psycoop_br_zone_ent and killed == 3)
+        Global = {player = {x = 1010, y = 50, z = 30}}
+        function GetPosition(e) return e.x, e.y, e.z end
+        __psycoop_set_br_zone(10, 20, 30, 1000) __psycoop_tick_br_zone()
+        assert(not __psycoop_br_storm_ent) -- on the boundary
+        Global.player.x = 1011 __psycoop_tick_br_zone()
+        local warning = __psycoop_br_storm_ent
+        assert(warning and warning.visible == 1 and warning.x == 1011 and warning.y == 125 and warning.r == 1)
+        Global.player.x = 500 __psycoop_tick_br_zone() assert(warning.visible == 0)
+        __psycoop_set_br_zone(10, 20, 30, 400) __psycoop_tick_br_zone()
+        assert(__psycoop_br_storm_ent == warning and warning.visible == 1) -- zone shrank
+        __psycoop_photo_mode = 1 __psycoop_tick_br_zone() assert(warning.visible == 0)
+        __psycoop_photo_mode = 0 __psycoop_clear_br_zone() assert(not __psycoop_br_storm_ent)
+        Global, GetPosition = nil, nil
         spawned, killed = 0, 0
         function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
