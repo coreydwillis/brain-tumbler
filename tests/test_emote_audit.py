@@ -186,6 +186,14 @@ class EmoteAuditTests(unittest.TestCase):
                 self.assertIn(f'{{"anims/{idle}.jan", "anims/campkids/breathe.jan", '
                               f'"anims/campkids/{donor}.jan", "{output}"}}', cache)
 
+    def test_gg_for_milla_dancers(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {(name, emote): anim for name, emote, anim, _, _ in rows}
+        for name in ("pigtaildancer", "afrodancer", "conedancer", "tophatdancer"):
+            self.assertEqual(animations[name, "GG"], "anims/milladancers/dancer_cheering_extended.jan")
+
     def test_laugh_and_help_for_dancers_and_squirt(self):
         mods = ROOT / "src/mods"
         rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
