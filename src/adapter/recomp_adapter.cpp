@@ -615,6 +615,12 @@ extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plu
     if (shadow_res && std::strcmp(shadow_res, "1") != 0) {
         ::setenv("PSY_GFX_SHADOW_RES", "1", 1);
     }
+    // Recomp also enlarges render targets by size alone for the blur setting.
+    // Keep their original size while the bottom-edge artifact is investigated.
+    const char* blur_quality = std::getenv("PSY_GFX_BLUR_QUALITY");
+    if (blur_quality && std::strcmp(blur_quality, "1") != 0) {
+        ::setenv("PSY_GFX_BLUR_QUALITY", "1", 1);
+    }
 #endif
     const bool in_multiplayer = multiplayer_variable() == "1", asleep = starts_asleep();
     recomp_options::load(host);
