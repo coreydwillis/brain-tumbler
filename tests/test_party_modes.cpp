@@ -933,11 +933,18 @@ void test_chasing_modes(Lobby& lobby) {
         host.session().player_sync_table(1).set("isCaught", true);
         held(0);
         REQUIRE(fx[0].frozen_mask == (std::uint32_t{1} << 1));
+        auto& local_state = host.session().player_sync_table(0);
+        local_state.set("isSeeker", false);
+        local_state.set("isCaught", true);
+        held(0);
+        REQUIRE(fx[0].local_frozen_marker && calls.back().find("[-1]=1,") != std::string::npos);
         GameModeFxState disconnected_fx = fx[0];
         CoopNetworkManager disconnected;
         Game disconnected_game;
         tick_gamemode_effects(disconnected, gm, disconnected_game, disconnected_fx);
-        REQUIRE(disconnected_fx.frozen_mask == 0 && disconnected_game.frozen_calls.size() == 1);
+        REQUIRE(disconnected_fx.frozen_mask == 0 && !disconnected_fx.local_frozen_marker && disconnected_game.frozen_calls.size() == 1);
+        local_state.set("isSeeker", true);
+        local_state.set("isCaught", false);
         REQUIRE(disconnected_game.frozen_calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
         // Runners who all leave don't win
         for (int i = 1; i < 4; ++i) lobby.game[i].level = "MMI1";

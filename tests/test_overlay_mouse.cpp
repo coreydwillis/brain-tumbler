@@ -1300,6 +1300,27 @@ void test_frame_poll_and_puppet_cache() {
         assert(#__aura_calls == before_roles + 2 and __aura_calls[#__aura_calls][3] == 1.0)
         __psycoop_set_puppet_seeker(1, 0)
         assert(#__aura_calls == before_roles + 3 and __aura_calls[#__aura_calls][4] == 0)
+
+        local killed = 0
+        __psycoop_spawn_fx_prop = function() return {} end
+        __psycoop_safe_kill = function() killed = killed + 1 end
+        __psycoop_set_ent_visible = function(e, v) e.visible = v end
+        SetPosition = function(e, x, y, z) e.x, e.y, e.z = x, y, z end
+        GetPosition = function() return 10, 20, 30 end
+        __psycoop_set_frozen({[-1] = 1})
+        __psycoop_tick_local_frozen_marker()
+        local marker = __psycoop_role_markers[-1].ent
+        assert(marker.visible == 1 and marker.x == 10 and marker.y == 255 and marker.z == 30)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_local_frozen_marker()
+        assert(marker.visible == 0)
+        __psycoop_photo_mode = 0
+        __psycoop_tick_local_frozen_marker()
+        assert(marker.visible == 1)
+        __psycoop_set_frozen({})
+        assert(not __psycoop_role_markers[-1] and killed == 1)
+        __psycoop_tick_local_frozen_marker()
+        assert(killed == 1)
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
