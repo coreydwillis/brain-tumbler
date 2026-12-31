@@ -193,6 +193,8 @@ To change how it turns, open **Profile & Options > Options** in the main menu, o
 - **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found.
 
 ### Reviving a Teammate
+
+Downed teammates show their distance in meters above their character. The distance updates as you move closer.
 In Co-op and Boss Rush, a player who loses all their health goes down instead of dying, as long as a teammate is still standing in the same area.
 - **The rescue:** stay within 2.4 meters for 3 seconds. Everyone sees how far along it is above the downed player. They get up with half their health.
 - **What stops it:** being hit, going down or walking away. Then it starts over.

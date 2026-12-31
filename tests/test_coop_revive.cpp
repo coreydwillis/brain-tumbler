@@ -165,6 +165,14 @@ int main() {
         wait(2) assert(not a.text and not b.text and not c.text and c.glow and #c.said == 0)
         assert(b.sent < 20, b.sent)
     )");
+    run("downed markers show the current distance", R"(
+        local a, b = party(2, 1200)
+        b:hurt(50) wait(0.3)
+        assert(a.text == "[ DOWNED! 12m - STAY CLOSE TO REVIVE ]", a.text)
+        a.x = -300 wait(0.3)
+        assert(a.text == "[ DOWNED! 15m - STAY CLOSE TO REVIVE ]", a.text)
+        a.e.__psycoop_photo_mode = 1 wait(0.1) assert(not a.text)
+    )");
     run("two rescuers aren't faster than one", R"(
         local a, b, c = party(3, 100)
         b:hurt(50) assert(near(until_up(b, 8), 3))
@@ -174,7 +182,7 @@ int main() {
         b:hurt(50) wait(2.5) a:hurt(1)
         assert(near(until_up(b, 8), 3.05))
         b:hurt(50) wait(2.5) a.x = -400 wait(1)
-        assert(b:down() and b.text:find("STAY CLOSE") and a.text == "[ DOWNED! STAY CLOSE TO REVIVE ]", a.text)
+        assert(b:down() and b.text:find("STAY CLOSE") and a.text == "[ DOWNED! 6m - STAY CLOSE TO REVIVE ]", a.text)
         a.x = 0 assert(near(until_up(b, 8), 3))
         -- Someone else's wound doesn't matter, and a small step doesn't either
         local a, b, c = party(3, 200)
