@@ -170,7 +170,7 @@ void run(const std::string& script) {
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
                              "cleanup_actor_fx", "rail_fx", "sync_rail_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
-                             "tick_mode_aura", "local_emote_fx", "remote_emote_fx"})
+                             "tick_mode_aura", "clear_role_marker", "tick_role_marker", "local_emote_fx", "remote_emote_fx"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -532,6 +532,41 @@ void test_puppet_role_transitions() {
     )");
 }
 
+void test_mode_role_markers() {
+    run(R"(
+        local spawned = 0
+        function __psycoop_spawn_fx_prop(name, mesh)
+            assert(mesh == "characters/thoughtbubble.plb")
+            spawned = spawned + 1
+            return {name = name}
+        end
+        __psycoop_role_markers = {}
+        __psycoop_puppet_seeker, __psycoop_frozen, __psycoop_puppet_ghost = {[1] = 2}, {}, {}
+        __psycoop_tick_role_marker(1, 10, 20, 30)
+        local marker = __psycoop_role_markers[1].ent
+        assert(spawned == 1 and marker.on == 1 and marker.r == 1 and marker.y == 255)
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(spawned == 1 and marker.x == 40 and marker.z == 60)
+        __psycoop_puppet_seeker[1], __psycoop_frozen[1] = 0, 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.b == 1 and marker.r == 0.20)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_photo_mode, __psycoop_puppet_ghost[1] = 0, 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_puppet_ghost[1] = 0
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 1 and spawned == 1)
+        __psycoop_frozen[1] = nil
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_clear_role_marker(1)
+        assert(dead[marker] and not __psycoop_role_markers[1])
+    )");
+}
+
 void test_mode_aura_pulse() {
     run(R"(
         local now, calls, alpha = 0, 0, 0
@@ -601,6 +636,7 @@ int main() {
     test_objective_beacon_colors();
     test_puppet_role_transitions();
     test_mode_aura_pulse();
+    test_mode_role_markers();
     test_emote_duration_units();
     std::cout << "test_remote_effects: ok\n";
 }
