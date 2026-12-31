@@ -995,10 +995,12 @@ void test_royale_zone_surface() {
     lobby.run(12);
     auto panel = build_mode_hud_panel(lobby.net[1], gm);
     REQUIRE(panel.role_banner.find("IN SAFE ZONE") == 0 && panel.center_alert.empty());
+    REQUIRE(panel.role_banner.find("m TO EDGE") != std::string::npos);
     lobby.place(1, zx + radius + 100.0f, zz);
     lobby.run(12);
     panel = build_mode_hud_panel(lobby.net[1], gm);
-    REQUIRE(panel.role_banner.find("OUTSIDE STORM") == 0);
+    REQUIRE(panel.role_banner.find("OUTSIDE SAFE ZONE") == 0);
+    REQUIRE(panel.role_banner.find("m TO EDGE") != std::string::npos);
     REQUIRE(panel.center_alert.find("PSYCHIC STORM") != std::string::npos);
     lobby.place(1, zx, zz);
     lobby.run(12);
