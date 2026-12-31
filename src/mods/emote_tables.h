@@ -100,7 +100,7 @@ inline constexpr EmoteCueRow kEmoteCueRows[] = {
     {"DO", {"CAAW003DO@cavoice", "BBBI603DO@bbvoice", "GLGO003DO@commonvoice", "CAGL004DO@cavoice", "GLGO003DO@commonvoice", "BBBI602DO@bbvoice", "CAAW008DO@cavoice", "BBBI122DO@bbvoice"}},
     {"SA", {"SAIN001SA@savoice", "CASE007SA@cavoice", "SAIN017SA@savoice", "ASCA012SA@asvoice", "ASCA063SA@asvoice", "SASS001SA@savoice", "ASAP010SA@asvoice", "SAFH002SA@savoice"}},
     {"MI", {"MITU106MI@mivoice", "MINO011MI@mivoice", "MITU098MI@mivoice", "MINO003MI@mivoice", "ASCA057MI@asvoice", "MINO042MI@mivoice", "MITU204MI@mivoice", "MINO025MI@mivoice"}},
-    {"FO", {"CAIY000FO@cavoice", "CAKR000FO@cavoice", "TambourineTrampoline@mifx", "CAKK007FO@cavoice", "GLGO024FO@commonvoice", "CAHJ000FO@cavoice", "CAGA014FO@cavoice", "CAKO000FO@cavoice"}},
+    {"FO", {"CAIY000FO@cavoice", "CAKR000FO@cavoice", "TambourineTrampoline@mifx", "CAKK007FO@cavoice", "ASBQ002FO@asvoice", "CAHJ000FO@cavoice", "CAGA014FO@cavoice", "CAKO000FO@cavoice"}},
     {"CO", {"BBBI084CO@bbvoice", "LOAJ027CO@lovoice", "BBBI141CO@bbvoice", "BBAB015CO@bbvoice", "BBAD036CO@bbvoice", "LOAJ016CO@lovoice", "BBAC030CO@bbvoice", "BBBO097CO@bbvoice"}},
     {"BO", {"", "ASAY015BO@asvoice", "", "ASBR181BO@asvoice", "ASBR188BO@asvoice", "ASBR185BO@asvoice", "", "ASBR121BO@asvoice"}},
     {"BZ", {"CADN000BZ@cavoice", "BBBK200BZ@bbvoice", "", "CAHE008BZ@cavoice", "CAHE000BZ@cavoice", "GLGO015BZ@commonvoice", "", "Applause@thfx"}},
