@@ -4527,6 +4527,57 @@ R"lua(    function __psycoop_set_frozen(frozen)
         __psycoop_mode_aura[id] = {puppet = puppet, kind = kind, step = step}
     end
 
+)lua"
+R"lua(    -- A colored thought bubble marks the players who matter in these modes.
+    -- Reuse it while the role lasts and hide it for photos or when the player is out.
+    function __psycoop_clear_role_marker(id)
+        local marker = __psycoop_role_markers and __psycoop_role_markers[id]
+        if marker then
+            __psycoop_safe_kill(marker.ent)
+            __psycoop_role_markers[id] = nil
+        end
+    end
+
+    function __psycoop_tick_role_marker(id, x, y, z)
+        __psycoop_role_markers = __psycoop_role_markers or {}
+        local marker = __psycoop_role_markers[id]
+        local role = (__psycoop_puppet_seeker and __psycoop_puppet_seeker[id]) or 0
+        local frozen = __psycoop_frozen and __psycoop_frozen[id] == 1
+        local ghost = (__psycoop_puppet_ghost and __psycoop_puppet_ghost[id]) or 0
+        local kind = role == 2 and 2 or (frozen and role == 0 and 1 or 0)
+        if ghost ~= 0 or (__psycoop_photo_mode or 0) == 1 then kind = 0 end
+        if marker and IsDead and IsDead(marker.ent) == 1 then
+            __psycoop_role_markers[id] = nil
+            marker = nil
+        end
+        if kind == 0 then
+            if marker and marker.kind ~= 0 then
+                __psycoop_set_ent_visible(marker.ent, 0)
+                marker.kind = 0
+            end
+            return
+        end
+        if not marker and __psycoop_spawn_fx_prop then
+            local ent = __psycoop_spawn_fx_prop('PsyCoopRoleMarker_' .. id, 'characters/thoughtbubble.plb')
+            if ent then
+                if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1) end
+                marker = {ent = ent, kind = 0}
+                __psycoop_role_markers[id] = marker
+            end
+        end
+        if not marker then return end
+        if marker.kind ~= kind then
+            if EnableAuras then EnableAuras(1) end
+            if SetEntityAuraColor then
+                if kind == 2 then SetEntityAuraColor(marker.ent, 1.0, 0.12, 0.12, 1.0)
+                else SetEntityAuraColor(marker.ent, 0.20, 0.75, 1.0, 1.0) end
+            end
+            __psycoop_set_ent_visible(marker.ent, 1)
+            marker.kind = kind
+        end
+        if SetPosition then SetPosition(marker.ent, x, y + 235, z) end
+    end
+
     function __psycoop_hud_msg(text)
         local i = 4
         while i > 1 do
@@ -6628,6 +6679,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
 R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fxFlags)
         local puppet = __psycoop_puppets[id]
         if (not puppet) or (IsDead and IsDead(puppet) == 1) then
+            if __psycoop_clear_role_marker then __psycoop_clear_role_marker(id) end
             if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
             if __psycoop_mode_aura then __psycoop_mode_aura[id] = nil end
             __psycoop_puppets[id] = nil
@@ -6774,6 +6826,7 @@ R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fx
         __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf, __psycoop_frozen and __psycoop_frozen[id] == 1)
         if __psycoop_apply_frozen_aura then __psycoop_apply_frozen_aura(id, puppet) end
         if __psycoop_tick_mode_aura then __psycoop_tick_mode_aura(id, puppet) end
+        if __psycoop_tick_role_marker then __psycoop_tick_role_marker(id, ax, ay, az) end
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6885,6 +6938,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
     end
 
     function __psycoop_despawn_puppet(id)
+        if __psycoop_clear_role_marker then __psycoop_clear_role_marker(id) end
         __psycoop_cleanup_actor_fx("p" .. id)
         if __psycoop_clear_enemy_target_slot then
             __psycoop_clear_enemy_target_slot(id)
