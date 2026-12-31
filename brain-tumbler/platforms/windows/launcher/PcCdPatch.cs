@@ -100,6 +100,67 @@ namespace BrainTumbler
             return games.Length != 0;
         }
 
+        // Elevated installers must only write into directories unprivileged users cannot replace.
+        static bool TrustedOwner(SecurityIdentifier sid)
+        {
+            return sid.Value == "S-1-5-18" || sid.Value == "S-1-5-32-544" ||
+                sid.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+        }
+
+        internal static bool ProtectedAcl(FileSystemSecurity security, bool ancestor)
+        {
+            if (!TrustedOwner((SecurityIdentifier)security.GetOwner(typeof(SecurityIdentifier)))) return false;
+            var dangerous = FileSystemRights.WriteData | FileSystemRights.WriteExtendedAttributes |
+                FileSystemRights.WriteAttributes | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
+                FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+            if (!ancestor) dangerous |= FileSystemRights.AppendData;
+            int mask = (int)dangerous | 0x50000000; // GENERIC_ALL and GENERIC_WRITE
+            foreach (FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+            {
+                if (rule.AccessControlType != AccessControlType.Allow ||
+                    (rule.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
+                if (!TrustedOwner((SecurityIdentifier)rule.IdentityReference) &&
+                    (((int)rule.FileSystemRights & mask) != 0)) return false;
+            }
+            return true;
+        }
+
+        internal static void RequireProtectedTarget(string game)
+        {
+            game = Path.GetFullPath(game).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string root = Path.GetPathRoot(game);
+            if (string.IsNullOrEmpty(root) || root.StartsWith(@"\") || new DriveInfo(root).DriveType != DriveType.Fixed ||
+                game.Length <= root.Length)
+                throw new IOException("The elevated update requires a protected local installation.");
+            var checkedDirs = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string rel in PatchFiles)
+            {
+                string file = Path.Combine(game, rel);
+                var parents = new System.Collections.Generic.Stack<string>();
+                string dir = Path.GetDirectoryName(file);
+                while (!string.IsNullOrEmpty(dir) && !checkedDirs.Contains(dir))
+                {
+                    parents.Push(dir);
+                    if (string.Equals(dir, root, StringComparison.OrdinalIgnoreCase)) break;
+                    dir = Path.GetDirectoryName(dir);
+                }
+                // Verify parents first so an unprotected directory cannot be swapped during validation.
+                while (parents.Count != 0)
+                {
+                    dir = parents.Pop();
+                    bool ancestor = !dir.Equals(game, StringComparison.OrdinalIgnoreCase) &&
+                        !dir.StartsWith(game + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+                    RejectReparse(dir);
+                    if (!ProtectedAcl(Directory.GetAccessControl(dir), ancestor))
+                        throw new IOException("The elevated update requires a protected game folder and parent directories: " + dir);
+                    checkedDirs.Add(dir);
+                }
+                RejectReparse(file);
+                if (!ProtectedAcl(File.GetAccessControl(file), false))
+                    throw new IOException("The elevated update requires protected game files: " + file);
+            }
+        }
+
         // Coordinate patching and launches across launcher instances and Windows sessions.
         internal static Mutex TryAcquireOperation(string name = @"Global\BrainTumbler.PcCdPatch")
         {
@@ -265,6 +326,8 @@ namespace BrainTumbler
                 RejectReparse(src);
                 if (!File.Exists(src)) throw new FileNotFoundException("A required original file is missing: " + rel);
             }
+
+            RequireProtectedTarget(game);
 
             string temp = CreateProtectedStage(stageId ?? Guid.NewGuid());
             string executable = Path.Combine(temp, "Psychonauts-v104.exe");

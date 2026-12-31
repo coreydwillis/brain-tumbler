@@ -33,6 +33,22 @@ namespace BrainTumbler {
     class Check {
         static int Main(string[] args) {
             if (args.Length == 0) return int.Parse(Environment.GetEnvironmentVariable("PC_CD_TEST_EXIT") ?? "7");
+            if (args[0] == "protected-acl") {
+                var acl = new System.Security.AccessControl.DirectorySecurity();
+                var admin = new System.Security.Principal.SecurityIdentifier("S-1-5-32-544");
+                var everyone = new System.Security.Principal.SecurityIdentifier("S-1-1-0");
+                acl.SetOwner(admin);
+                acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(everyone,
+                    System.Security.AccessControl.FileSystemRights.AppendData, System.Security.AccessControl.AccessControlType.Allow));
+                if (!PcCdPatch.ProtectedAcl(acl, true) || PcCdPatch.ProtectedAcl(acl, false)) return 2;
+                acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(everyone,
+                    System.Security.AccessControl.FileSystemRights.WriteData, System.Security.AccessControl.AccessControlType.Allow));
+                return PcCdPatch.ProtectedAcl(acl, true) ? 3 : 0;
+            }
+            if (args[0] == "protect") {
+                try { PcCdPatch.RequireProtectedTarget(args[1]); return 0; }
+                catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 2; }
+            }
             if (args[0] == "lock-child") {
                 var operation = PcCdPatch.TryAcquireOperation(args[1]);
                 if (operation == null) return 2;
@@ -101,6 +117,9 @@ namespace BrainTumbler {
         self.assertEqual(self.run_check("backup", game, backup, digest), 2)
         self.assertEqual(self.run_check("inspect", game), 0)
         self.assertEqual(self.run_check("reject", game, game / "Psychonauts.exe"), 0)
+
+    def test_protected_acl_rejects_unprivileged_writes(self):
+        self.assertEqual(self.run_check("protected-acl"), 0)
 
     def test_cross_process_operation_lock(self):
         import uuid
