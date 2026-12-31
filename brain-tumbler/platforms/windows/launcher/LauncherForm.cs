@@ -112,6 +112,7 @@ namespace BrainTumbler
         bool updating;
         readonly Timer gameWatch = new Timer { Interval = 500 };
         bool gameSeen, gamePlaying, gameMultiplayer;
+        System.Threading.Mutex gameStartLock;
         DateTime gameStarted, gameLastSeen;
         readonly string overrideGameDir;
 
@@ -1757,6 +1758,12 @@ namespace BrainTumbler
         }
 
         // Shows on the front page that the game is starting. `start` returns false if it already said why it can't.
+        void ReleaseGameStartLock()
+        {
+            PcCdPatch.ReleaseOperation(gameStartLock);
+            gameStartLock = null;
+        }
+
         void StartGame(bool multiplayerMode, Func<bool> start)
         {
             if (gameWatch.Enabled) return;
@@ -1770,16 +1777,31 @@ namespace BrainTumbler
                 MessageDialog.Show(this, "Cut Content", "Wait for the level files to finish updating.", Severity.Info);
                 return;
             }
+            gameStartLock = PcCdPatch.TryAcquireOperation();
+            if (gameStartLock == null)
+            {
+                MessageDialog.Show(this, "PC CD Update", "Another launcher is starting the game or updating the PC CD installation. Please wait.", Severity.Info);
+                return;
+            }
             gamePlaying = gameSeen = false;
             gameMultiplayer = multiplayerMode;
             gameStarted = gameLastSeen = DateTime.UtcNow;
             if (!GameRunning())
             {
                 homePanel.SetGameState(multiplayerMode, "Starting...", multiplayerMode ? "Opening the brain..." : "Starting Psychonauts...", true);
-                if (!start())
+                try
                 {
-                    homePanel.ClearGameState();
-                    return;
+                    if (!start())
+                    {
+                        ReleaseGameStartLock();
+                        homePanel.ClearGameState();
+                        return;
+                    }
+                }
+                catch
+                {
+                    ReleaseGameStartLock();
+                    throw;
                 }
             }
             WatchGame();
@@ -1812,6 +1834,7 @@ namespace BrainTumbler
             var now = DateTime.UtcNow;
             if (GameRunning(out window))
             {
+                ReleaseGameStartLock();
                 gameSeen = true;
                 gameLastSeen = now;
                 if (window && (now - gameStarted).TotalSeconds > 20) ForgetCutLevel(false);
@@ -1826,6 +1849,7 @@ namespace BrainTumbler
             double wait = gamePlaying ? 2 : gameSeen ? 8 : gameMultiplayer ? 60 : 20;
             if ((now - gameLastSeen).TotalSeconds < wait) return;
             gameWatch.Stop();
+            ReleaseGameStartLock();
             ForgetCutLevel();
             homePanel.ClearGameState();
             if (!gamePlaying)
@@ -2071,6 +2095,7 @@ namespace BrainTumbler
             Theme.Changed -= OnThemeChanged;
             saveDebounce.Dispose();
             onlineTimer.Dispose();
+            ReleaseGameStartLock();
             gameWatch.Dispose();
             hostingSave.Dispose();
             base.OnFormClosed(e);

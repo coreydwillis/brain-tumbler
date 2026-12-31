@@ -1,9 +1,11 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using System.Threading;
 
 namespace BrainTumbler
 {
@@ -98,6 +100,61 @@ namespace BrainTumbler
             return games.Length != 0;
         }
 
+        // Coordinate patching and launches across launcher instances and Windows sessions.
+        internal static Mutex TryAcquireOperation(string name = @"Global\BrainTumbler.PcCdPatch")
+        {
+            Mutex mutex;
+            try
+            {
+                var security = new MutexSecurity();
+                security.SetAccessRuleProtection(true, false);
+                security.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                    MutexRights.FullControl, AccessControlType.Allow));
+                security.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                    MutexRights.FullControl, AccessControlType.Allow));
+                security.AddAccessRule(new MutexAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+                    MutexRights.Synchronize | MutexRights.Modify, AccessControlType.Allow));
+                bool created;
+                try { mutex = new Mutex(false, name, out created, security); }
+                catch (UnauthorizedAccessException)
+                {
+                    mutex = Mutex.OpenExisting(name, MutexRights.Synchronize | MutexRights.Modify);
+                }
+                try
+                {
+                    if (mutex.WaitOne(0)) return mutex;
+                }
+                catch (AbandonedMutexException) { return mutex; }
+                mutex.Dispose();
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (WaitHandleCannotBeOpenedException) { }
+            return null;
+        }
+
+        internal static void ReleaseOperation(Mutex mutex)
+        {
+            if (mutex == null) return;
+            try { mutex.ReleaseMutex(); }
+            finally { mutex.Dispose(); }
+        }
+
+        static string CreateProtectedStage()
+        {
+            string parent = Environment.SystemDirectory;
+            RejectReparse(parent);
+            string path = Path.Combine(parent, "BrainTumbler-Patch-" + Guid.NewGuid().ToString("N"));
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            var inheritance = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            foreach (var sid in new[] { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid })
+                security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid, null),
+                    FileSystemRights.FullControl, inheritance, PropagationFlags.None, AccessControlType.Allow));
+            if (Directory.Exists(path) || File.Exists(path)) throw new IOException("The patch staging path already exists.");
+            Directory.CreateDirectory(path, security);
+            return path;
+        }
+
         static string Encode(string value) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(value)); }
         static string Decode(string value) { return Encoding.UTF8.GetString(Convert.FromBase64String(value)); }
 
@@ -124,7 +181,10 @@ namespace BrainTumbler
                 if (args.Length != 3 || !new WindowsPrincipal(WindowsIdentity.GetCurrent())
                     .IsInRole(WindowsBuiltInRole.Administrator))
                     throw new IOException("Administrator permission is required for the PC CD update.");
-                Apply(Decode(args[1]), Decode(args[2]));
+                var operation = TryAcquireOperation();
+                if (operation == null) throw new IOException("Another launcher is starting the game or updating the PC CD installation.");
+                try { Apply(Decode(args[1]), Decode(args[2])); }
+                finally { ReleaseOperation(operation); }
                 return 0;
             }
             catch (Exception ex)
@@ -166,7 +226,7 @@ namespace BrainTumbler
         internal static void RunInstaller(string executable, string game)
         {
             var start = new ProcessStartInfo(executable) {
-                WorkingDirectory = game, UseShellExecute = true
+                WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = true
             };
             using (var process = Process.Start(start))
             {
@@ -203,8 +263,7 @@ namespace BrainTumbler
                 if (!File.Exists(src)) throw new FileNotFoundException("A required original file is missing: " + rel);
             }
 
-            string temp = Path.Combine(Path.GetTempPath(), "brain-tumbler-patch-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(temp);
+            string temp = CreateProtectedStage();
             string executable = Path.Combine(temp, "Psychonauts-v104.exe");
             string partial = backup + ".partial-" + Guid.NewGuid().ToString("N");
             try

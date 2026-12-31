@@ -33,6 +33,25 @@ namespace BrainTumbler {
     class Check {
         static int Main(string[] args) {
             if (args.Length == 0) return int.Parse(Environment.GetEnvironmentVariable("PC_CD_TEST_EXIT") ?? "7");
+            if (args[0] == "lock-child") {
+                var operation = PcCdPatch.TryAcquireOperation(args[1]);
+                if (operation == null) return 2;
+                PcCdPatch.ReleaseOperation(operation);
+                return 0;
+            }
+            if (args[0] == "lock-test") {
+                var operation = PcCdPatch.TryAcquireOperation(args[1]);
+                if (operation == null) return 3;
+                string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                Func<int> child = () => {
+                    using (var p = System.Diagnostics.Process.Start(exe, "lock-child " + args[1])) {
+                        p.WaitForExit(); return p.ExitCode;
+                    }
+                };
+                int blocked = child();
+                PcCdPatch.ReleaseOperation(operation);
+                return blocked == 2 && child() == 0 ? 0 : 4;
+            }
             if (args[0] == "launch") {
                 Environment.SetEnvironmentVariable("PC_CD_TEST_EXIT", args[1]);
                 try { PcCdPatch.RunInstaller(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName, args[2]); return 0; }
@@ -82,6 +101,11 @@ namespace BrainTumbler {
         self.assertEqual(self.run_check("backup", game, backup, digest), 2)
         self.assertEqual(self.run_check("inspect", game), 0)
         self.assertEqual(self.run_check("reject", game, game / "Psychonauts.exe"), 0)
+
+    def test_cross_process_operation_lock(self):
+        import uuid
+        name = r"Local\BrainTumbler.PcCdPatch.Test." + uuid.uuid4().hex
+        self.assertEqual(self.run_check("lock-test", name), 0)
 
     def test_installer_exit_and_post_patch_check(self):
         self.assertEqual(self.run_check("launch", "0", self.root), 0)
