@@ -1126,7 +1126,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v34";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v35";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -2164,6 +2164,12 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/sasha/sasha_idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/sasha/psycoop_cower.jan"},
             {"anims/gman/arrestsequence_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/gman/psycoop_laugh.jan"},
             {"anims/gman/arrestsequence_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/gman/psycoop_cower.jan"},
+            {"anims/luchalibre/cobraidle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/luchalibre/psycoop_laugh.jan"},
+            {"anims/luchalibre/cobraidle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/luchalibre/psycoop_cower.jan"},
+            {"anims/censor1l/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/censor1l/psycoop_laugh.jan"},
+            {"anims/censor1l/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/censor1l/psycoop_cower.jan"},
+            {"anims/censor2l/idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/censor2l/psycoop_laugh.jan"},
+            {"anims/censor2l/idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/censor2l/psycoop_cower.jan"},
             // Follow gestures use the same target skeletons as the dance retargets above.
             {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lili/psycoop_follow.jan"},
             {"anims/benny/breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/benny/psycoop_follow.jan"},
@@ -2347,7 +2353,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v34\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v35\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
