@@ -997,6 +997,7 @@ void test_royale_zone_surface() {
     REQUIRE(panel.role_banner.find("IN SAFE ZONE") == 0 && panel.center_alert.empty());
     const auto center_edge = std::to_string(static_cast<int>(std::ceil(radius / 100.0))) + "m TO EDGE";
     REQUIRE(panel.role_banner.find(center_edge) != std::string::npos);
+    REQUIRE(panel.progress_label.find("IN FINAL ZONE") != std::string::npos);
     lobby.net[1].session().global_sync_table().set("brHits", std::int64_t{3});
     lobby.net[1].session().player_sync_table(1).set("hitsLeft", std::int64_t{3});
     panel = build_mode_hud_panel(lobby.net[1], gm);
@@ -1007,6 +1008,9 @@ void test_royale_zone_surface() {
     panel = build_mode_hud_panel(lobby.net[1], gm);
     REQUIRE(panel.role_banner.find("OUTSIDE SAFE ZONE") == 0);
     REQUIRE(panel.role_banner.find("2m TO EDGE") != std::string::npos);
+    const double final_radius = lobby.coordinate("brZoneEnd");
+    const auto final_distance = std::to_string(static_cast<int>(std::ceil((radius + 125.0 - final_radius) / 100.0)));
+    REQUIRE(panel.progress_label.find(final_distance + "m TO FINAL ZONE") != std::string::npos);
     REQUIRE(panel.center_alert.find("PSYCHIC STORM") != std::string::npos);
     lobby.place(1, zx, zz);
     lobby.run(12);
