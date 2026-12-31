@@ -191,7 +191,7 @@ When a character has no fitting animation, `src/mods/character_asset_cache.h` ca
 
 Dance, Laugh, Help and Follow emotes can retarget the campers' motions to supported character skeletons. Retargeted camper laughs and cowers use their source animation lengths for the emote timer. The generated files stay in the local game installation.
 
-Raise the number in the `.brain_tumbler_cache_v30` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
+Raise the number in the `.brain_tumbler_cache_v31` marker after changing which files are extracted or built. Otherwise players who already have the older files won't get the new ones. Some animations aren't in any level's `.apf` list. Leave the `.apf` name empty for those, and they're found through the package's own folder list.
 
 ## Sounds and Voice Lines
 

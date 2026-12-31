@@ -51,6 +51,29 @@ class EmoteAuditTests(unittest.TestCase):
                 self.assertIn(f'{{"anims/{idle}.jan", "anims/campkids/breathe.jan", '
                               f'"anims/campkids/{donor}.jan", "{output}"}}', cache)
 
+    def test_laugh_and_help_retargets_for_staff(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {(name, emote): anim for name, emote, anim, _, _ in rows}
+        cache = (mods / "character_asset_cache.h").read_text(encoding="utf-8")
+        for name, folder, idle in (
+            ("ford", "janitor", "janitor/idle1_janitor"),
+            ("ninjaford", "janitor", "janitor/idle1_janitor"),
+            ("chefford", "janitor", "janitor/idle1_janitor"),
+            ("scoutford", "janitor", "janitor/idle1_janitor"),
+            ("skipperford", "janitor", "janitor/idle1_janitor"),
+            ("oleander", "coach", "coach/coach_breathe"),
+            ("boyd", "boyd", "boyd/idle1"),
+            ("loboto", "lobato", "lobato/lobatoposea_breathe"),
+            ("edgar", "edgar_teglee", "edgar_teglee/edgar_generictalk_standinga"),
+        ):
+            for emote, motion, donor in (("Laugh", "laugh", "laugh01"), ("Help", "cower", "cower01")):
+                output = f"anims/{folder}/psycoop_{motion}.jan"
+                self.assertEqual(animations[name, emote], output)
+                self.assertIn(f'{{"anims/{idle}.jan", "anims/campkids/breathe.jan", '
+                              f'"anims/campkids/{donor}.jan", "{output}"}}', cache)
+
     def test_laugh_and_help_retargets(self):
         mods = ROOT / "src/mods"
         rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
