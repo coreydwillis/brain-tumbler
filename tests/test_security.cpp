@@ -2476,10 +2476,36 @@ int main() {
         PSY_CHECK(overlay.is_char_picker_open());
         PSY_CHECK(menu_st.open && menu_st.items.size() == 100);
         PSY_CHECK(menu_st.subtitle.find(" of " + std::to_string(CharacterRegistry::builtins().size())) != std::string::npos);
+        OverlayKeySnapshot search_key{};
+        search_key.letters['d' - 'a'] = true;
+        overlay.tick(search_key, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(menu_st.subtitle.find("Search: d") == 0 && !menu_st.items.empty());
+        for (const auto& item : menu_st.items) {
+            const auto& chars = CharacterRegistry::builtins();
+            const auto found = std::find_if(chars.begin(), chars.end(), [&](const auto& c) {
+                return item == c.display_name || item == c.display_name + std::string("  (ACTIVE)");
+            });
+            PSY_CHECK(found != chars.end() && character_matches_search(*found, "d"));
+        }
+        OverlayKeySnapshot search_escape{};
+        search_escape.escape = true;
+        overlay.tick(search_escape, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.is_char_picker_open() && menu_st.items.size() == CharacterRegistry::builtins().size());
+        OverlayKeySnapshot search_pad{};
+        search_pad.pad = kPadX;
+        overlay.tick(search_pad, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(chat_st.open && chat_st.prompt_title == "SEARCH CHARACTERS");
+        overlay.tick(search_escape, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!chat_st.open && overlay.is_char_picker_open());
+        const int before_page = overlay.selected_menu_index();
         OverlayKeySnapshot kright{};
         kright.right = true;
         overlay.tick(kright, 0.04f, hnet, gm, had, chat_st, menu_st);
-        PSY_CHECK(overlay.selected_menu_index() == 10);
+        PSY_CHECK(overlay.selected_menu_index() == (before_page + 10) % static_cast<int>(CharacterRegistry::builtins().size()));
         OverlayKeySnapshot kesc{};
         kesc.escape = true;
         overlay.tick(kesc, 0.04f, hnet, gm, had, chat_st, menu_st);

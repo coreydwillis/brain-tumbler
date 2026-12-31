@@ -1256,14 +1256,8 @@ private:
         }
         for (const std::size_t i : CharacterRegistry::by_group()) add(i);
         if (!character_search_.empty()) {
-            const auto lower = [](std::string text) {
-                for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                return text;
-            };
-            const std::string query = lower(character_search_);
             out.erase(std::remove_if(out.begin(), out.end(), [&](std::size_t i) {
-                return lower(all[i].display_name).find(query) == std::string::npos &&
-                       lower(all[i].short_name).find(query) == std::string::npos;
+                return !character_matches_search(all[i], character_search_);
             }), out.end());
         }
         return out;
