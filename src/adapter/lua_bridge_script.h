@@ -7753,6 +7753,10 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 24 do
             __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry, key)
         end
         local hurt = hb(f, 8192) == 1 or strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)
+        -- The water hop identifies the surface directly. Ordinary landings do not.
+        if __psycoop_fx_starts(key, "waterhop", strfind(a, "hop_water", 1, 1), seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.SplashFX', x, y + 5, z, ry, key)
+        end
         -- Double jump. The rings that follow a rolling ball are left out: they stayed behind under other players.
         local djump = hb(f, 512) == 1 or strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)
         if __psycoop_fx_starts(key, "djump", djump and not bubble_slam, seq) == 1 then
@@ -8731,6 +8735,7 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
 
     -- Black Velvetopia has its own versions of these, and not the others
     __psycoop_fx_velvet = {}
+    __psycoop_fx_velvet['Global.Effects.SplashFX'] = 'Global.Effects.BVRaz.BVSplashFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombFX'] = 'Global.Effects.BVRaz.BVPalmBombFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombSuperFX'] = 'Global.Effects.BVRaz.BVPalmBombSuperFX'
     __psycoop_fx_velvet['Global.Effects.MeleeCraneFX'] = 'Global.Effects.BVRaz.BVMeleeCraneFX'
