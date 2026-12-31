@@ -54,7 +54,7 @@ namespace BrainTumbler {
             }
             if (args[0] == "launch") {
                 Environment.SetEnvironmentVariable("PC_CD_TEST_EXIT", args[1]);
-                try { PcCdPatch.RunInstaller(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName, args[2]); return 0; }
+                try { PcCdPatch.RunInstaller(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName); return 0; }
                 catch (IOException) { return 2; }
             }
             if (args[0] == "verify") {

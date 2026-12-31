@@ -139,11 +139,16 @@ namespace BrainTumbler
             finally { mutex.Dispose(); }
         }
 
-        static string CreateProtectedStage()
+        static string StagePath(Guid id)
+        {
+            return Path.Combine(Environment.SystemDirectory, "BrainTumbler-Patch-" + id.ToString("N"));
+        }
+
+        static string CreateProtectedStage(Guid id)
         {
             string parent = Environment.SystemDirectory;
             RejectReparse(parent);
-            string path = Path.Combine(parent, "BrainTumbler-Patch-" + Guid.NewGuid().ToString("N"));
+            string path = StagePath(id);
             var security = new DirectorySecurity();
             security.SetAccessRuleProtection(true, false);
             var inheritance = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
@@ -159,18 +164,19 @@ namespace BrainTumbler
         static string Decode(string value) { return Encoding.UTF8.GetString(Convert.FromBase64String(value)); }
 
         // Elevate the entire operation, including the backup in Program Files.
-        internal static bool RunElevated(string game, string installer)
+        internal static string RunElevated(string game, string installer)
         {
             if (GameRunning()) throw new IOException("Close Psychonauts before updating the PC CD installation.");
+            Guid stageId = Guid.NewGuid();
             var start = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath) {
-                Arguments = "--pc-cd-patch-worker " + Encode(game) + " " + Encode(installer),
+                Arguments = "--pc-cd-patch-worker " + Encode(game) + " " + Encode(installer) + " " + stageId.ToString("N"),
                 UseShellExecute = true, Verb = "runas"
             };
             using (var process = Process.Start(start))
             {
                 if (process == null) throw new IOException("The update helper did not start.");
                 process.WaitForExit();
-                return process.ExitCode == 0;
+                return process.ExitCode == 0 ? Path.Combine(StagePath(stageId), BackupName) : null;
             }
         }
 
@@ -178,12 +184,13 @@ namespace BrainTumbler
         {
             try
             {
-                if (args.Length != 3 || !new WindowsPrincipal(WindowsIdentity.GetCurrent())
+                Guid stageId;
+                if (args.Length != 4 || !Guid.TryParseExact(args[3], "N", out stageId) || !new WindowsPrincipal(WindowsIdentity.GetCurrent())
                     .IsInRole(WindowsBuiltInRole.Administrator))
                     throw new IOException("Administrator permission is required for the PC CD update.");
                 var operation = TryAcquireOperation();
                 if (operation == null) throw new IOException("Another launcher is starting the game or updating the PC CD installation.");
-                try { Apply(Decode(args[1]), Decode(args[2])); }
+                try { Apply(Decode(args[1]), Decode(args[2]), stageId); }
                 finally { ReleaseOperation(operation); }
                 return 0;
             }
@@ -223,7 +230,7 @@ namespace BrainTumbler
             File.WriteAllText(Path.Combine(partial, "manifest.json"), manifest.ToString(), new UTF8Encoding(false));
         }
 
-        internal static void RunInstaller(string executable, string game)
+        internal static void RunInstaller(string executable)
         {
             var start = new ProcessStartInfo(executable) {
                 WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = true
@@ -243,7 +250,7 @@ namespace BrainTumbler
                 throw new IOException("Version 1.04 was not detected in the selected folder.");
         }
 
-        internal static void Apply(string game, string installer)
+        internal static void Apply(string game, string installer, Guid? stageId = null)
         {
             if (GameRunning()) throw new IOException("Close Psychonauts before updating the PC CD installation.");
             game = Path.GetFullPath(game);
@@ -251,10 +258,6 @@ namespace BrainTumbler
             RejectReparse(game);
             if (!IsUnpatched(game)) throw new IOException("Choose a verified unpatched 2005 PC CD installation.");
             if (Hash(installer) != InstallerHash) throw new IOException("This file does not match the verified official 1.04 patch.");
-            string backup = Path.Combine(game, BackupName);
-            RejectReparse(backup);
-            if (Directory.Exists(backup) || File.Exists(backup))
-                throw new IOException("A backup already exists. Keep it safe and move it before making another backup: " + backup);
 
             foreach (string rel in PatchFiles)
             {
@@ -263,9 +266,10 @@ namespace BrainTumbler
                 if (!File.Exists(src)) throw new FileNotFoundException("A required original file is missing: " + rel);
             }
 
-            string temp = CreateProtectedStage();
+            string temp = CreateProtectedStage(stageId ?? Guid.NewGuid());
             string executable = Path.Combine(temp, "Psychonauts-v104.exe");
-            string partial = backup + ".partial-" + Guid.NewGuid().ToString("N");
+            string backup = Path.Combine(temp, BackupName);
+            string partial = backup + ".partial";
             try
             {
                 File.Copy(installer, executable, false);
@@ -279,7 +283,7 @@ namespace BrainTumbler
                 using (var locked = File.Open(executable, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     if (Hash(executable) != InstallerHash) throw new IOException("The copied patch failed verification.");
-                    RunInstaller(executable, game);
+                    RunInstaller(executable);
                 }
                 VerifyPatched(game);
             }

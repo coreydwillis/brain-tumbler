@@ -1478,7 +1478,7 @@ namespace BrainTumbler
                 installer = dialog.FileName;
             }
             if (!MessageDialog.Ask(this, "Apply PC CD Update",
-                "Brain Tumbler will verify your patch and back up the original files in the game folder. Windows may ask for administrator permission. In the patch wizard, select this folder:\n\n" + game,
+                "Brain Tumbler will verify your patch and back up the original files in a protected Windows folder. Windows may ask for administrator permission. In the patch wizard, select this folder:\n\n" + game,
                 Severity.Warning, "Continue")) return;
             // Flush pending settings before the backup, then prevent writes until
             // the elevated worker has finished.
@@ -1497,8 +1497,8 @@ namespace BrainTumbler
                 statusLabel.Text = "";
                 if (t.IsFaulted)
                     MessageDialog.Show(this, "PC CD Update", t.Exception.GetBaseException().Message, Severity.Error);
-                else if (t.Result)
-                    MessageDialog.Show(this, "PC CD Update", "Version 1.04 was detected. The original files are backed up in the game folder.", Severity.Success);
+                else if (t.Result != null)
+                    MessageDialog.Show(this, "PC CD Update", "Version 1.04 was detected. The original files are backed up here:\n\n" + t.Result, Severity.Success);
                 else
                     MessageDialog.Show(this, "PC CD Update", "The update did not complete. Check the update message for details.", Severity.Warning);
                 var names = LauncherCore.ListProfileNames(game);
