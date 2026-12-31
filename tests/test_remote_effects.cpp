@@ -52,6 +52,8 @@ const char* const kGame = R"(
     -- How long each effect sends out particles (none: until it's told to stop), and how long the last ones fade
     local kinds = {PalmBombFX = {0.25, 1.4}, PalmBombSuperFX = {0.25, 1.4}, BVPalmBombFX = {0.25, 1.4},
         PsiBallRingsFX = {nil, 0.4}, PsiShieldFX = {nil, 0.5}, BVPsiShieldFX = {nil, 0.5}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
+        RailSlideMetalFX = {nil, 0.4}, RailSlideWoodFX = {nil, 0.4},
+        RailSlideElectroFX = {nil, 0.4}, RailSlideSACUFX = {nil, 0.4},
         MeleeCraneFX = {0.2, 1.4}, PsiBlastFX = {0.5, 0.1}, PsiRailFX = {0.4, 0.2}, FireStartFX = {nil, 2.9},
         FireStartExplodeFX = {0.2, 0.5}, ConfusionBombFX = {nil, 2.0}, ConfusionEmitterObject = {nil, 0},
         RazDamageFX = {0.1, 0.4}, RazPreDeathFX = {1.5, 0.5}, RazRespawnFX = {1.2, 0.5}, DusterEndFX = {nil, 0.5},
@@ -167,7 +169,7 @@ void run(const std::string& script) {
     for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
-                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
+                             "cleanup_actor_fx", "rail_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
                              "tick_mode_aura", "local_emote_fx", "remote_emote_fx"})
         code += function(lua, name) + "\n";
 
@@ -380,6 +382,24 @@ void test_following_rings() {
 }
 
 // The cloud of a Confusion grenade shows where it went off, not where the player stands
+void test_remote_rail_effects() {
+    run(R"(
+        for _, item in ipairs({{"BBA1", "RailSlideMetalFX"}, {"CAMA", "RailSlideWoodFX"},
+                               {"LOMA", "RailSlideElectroFX"}, {"SACU", "RailSlideSACUFX"}}) do
+            __psycoop_level = item[1]
+            fresh()
+            play({p1 = {"anims/dartnew/railslideflat.jan", 0, 10, 20, 30}}, 1)
+            assert(count(item[2]) == 1, item[1])
+            play({p1 = {"anims/dartnew/standstill.jan"}}, 6)
+            assert(#playing() == 0 and next(__psycoop_fx_live) == nil)
+        end
+        -- Mixed or unknown levels cannot identify the rail material remotely.
+        assert(__psycoop_rail_fx("CAKC") == nil)
+        assert(__psycoop_rail_fx("UNKNOWN") == nil)
+        assert(errors == 0)
+    )");
+}
+
 void test_confusion() {
     run(R"(
         floor = function(n) return math.floor(n) end
@@ -575,6 +595,7 @@ int main() {
     test_full_room();
     test_an_effect_that_fails();
     test_following_rings();
+    test_remote_rail_effects();
     test_confusion();
     test_places_and_other_looks();
     test_objective_beacon_colors();

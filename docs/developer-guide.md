@@ -144,7 +144,7 @@ The game plays its own effects for your character. Other players are models with
 - `__psycoop_sync_actor_particles` starts particle effects. It runs every frame for each player you can see, and picks effects from the player's animation name and the `kFx` bits in `src/sync/sync_types.h`.
 - `__psycoop_burst_fx` plays one effect class and remembers it. `__psycoop_reap_fx` gives it back when the game says it's done (`bDone`). At most 4 run for each player and 16 in all, and then the oldest makes room.
 - `__psycoop_fx_starts` returns 1 when a move starts, however long it lasts and however often you ask. The game's number for the move, such as `#12`, makes the next one count at once.
-- `__psycoop_hold_fx` keeps an effect going for as long as you call it.
+- `__psycoop_hold_fx` keeps an effect going for as long as you call it. Remote rail effects use the level variant when only one is available. Mixed levels need a surface identifier to choose a variant.
 
 Use the class the game uses for the same move, and play it as often as the game does. Find classes in [scripts.md](game-reference/scripts.md) by searching for `global.effects`. Check which levels have them: Black Velvetopia has its own versions, named `Global.Effects.BVRaz.BV...`. `__psycoop_fx_velvet` swaps them.
 
