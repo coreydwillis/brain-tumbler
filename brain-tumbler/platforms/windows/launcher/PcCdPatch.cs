@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 
 namespace BrainTumbler
@@ -67,21 +68,124 @@ namespace BrainTumbler
         {
             for (var p = Path.GetFullPath(path); !string.IsNullOrEmpty(p); p = Path.GetDirectoryName(p))
             {
-                if ((File.Exists(p) || Directory.Exists(p)) &&
-                    (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("A linked path cannot be used for this backup: " + p);
+                try
+                {
+                    if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("A linked path cannot be used for this backup: " + p);
+                }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
                 if (Path.GetPathRoot(p) == p) break;
             }
         }
 
         internal static bool IsUnpatched(string game)
         {
-            try { return !string.IsNullOrWhiteSpace(game) && Hash(Path.Combine(game, "Psychonauts.exe")) == OriginalHash; }
+            try
+            {
+                if (string.IsNullOrWhiteSpace(game)) return false;
+                string exe = Path.Combine(game, "Psychonauts.exe");
+                RejectReparse(exe);
+                return Hash(exe) == OriginalHash;
+            }
             catch (Exception) { return false; }
+        }
+
+        static bool GameRunning()
+        {
+            var games = Process.GetProcessesByName("Psychonauts");
+            foreach (var game in games) game.Dispose();
+            return games.Length != 0;
+        }
+
+        static string Encode(string value) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(value)); }
+        static string Decode(string value) { return Encoding.UTF8.GetString(Convert.FromBase64String(value)); }
+
+        // Elevate the entire operation, including the backup in Program Files.
+        internal static bool RunElevated(string game, string installer)
+        {
+            if (GameRunning()) throw new IOException("Close Psychonauts before updating the PC CD installation.");
+            var start = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath) {
+                Arguments = "--pc-cd-patch-worker " + Encode(game) + " " + Encode(installer),
+                UseShellExecute = true, Verb = "runas"
+            };
+            using (var process = Process.Start(start))
+            {
+                if (process == null) throw new IOException("The update helper did not start.");
+                process.WaitForExit();
+                return process.ExitCode == 0;
+            }
+        }
+
+        internal static int RunWorker(string[] args)
+        {
+            try
+            {
+                if (args.Length != 3 || !new WindowsPrincipal(WindowsIdentity.GetCurrent())
+                    .IsInRole(WindowsBuiltInRole.Administrator))
+                    throw new IOException("Administrator permission is required for the PC CD update.");
+                Apply(Decode(args[1]), Decode(args[2]));
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                MessageDialog.Show(null, "PC CD Update", ex.Message, Severity.Error);
+                return 1;
+            }
+        }
+
+        // The production caller supplies the fixed patch file list and pinned hash.
+        // Keeping the copy separate lets tests exercise it with synthetic files.
+        internal static void WriteBackup(string game, string partial, string[] files, string originalHash)
+        {
+            RejectReparse(partial);
+            if (Directory.Exists(partial) || File.Exists(partial))
+                throw new IOException("The backup destination already exists.");
+            Directory.CreateDirectory(partial);
+            var manifest = new StringBuilder();
+            manifest.Append("{\n  \"source_exe_sha256\": \"").Append(originalHash)
+                .Append("\",\n  \"patch_installer_sha256\": \"").Append(InstallerHash)
+                .Append("\",\n  \"files\": {\n");
+            for (int i = 0; i < files.Length; ++i)
+            {
+                string rel = files[i], dst = Path.Combine(partial, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                string src = Path.Combine(game, rel);
+                RejectReparse(src);
+                File.Copy(src, dst, false);
+                string digest = Hash(dst);
+                if (rel == "Psychonauts.exe" && digest != originalHash)
+                    throw new IOException("The original executable changed during backup.");
+                manifest.Append("    \"").Append(rel).Append("\": \"").Append(digest)
+                    .Append(i + 1 == files.Length ? "\"\n" : "\",\n");
+            }
+            manifest.Append("  }\n}\n");
+            File.WriteAllText(Path.Combine(partial, "manifest.json"), manifest.ToString(), new UTF8Encoding(false));
+        }
+
+        internal static void RunInstaller(string executable, string game)
+        {
+            var start = new ProcessStartInfo(executable) {
+                WorkingDirectory = game, UseShellExecute = true
+            };
+            using (var process = Process.Start(start))
+            {
+                if (process == null) throw new IOException("The patch wizard did not start.");
+                process.WaitForExit();
+                if (process.ExitCode != 0)
+                    throw new IOException("The patch wizard exited with code " + process.ExitCode + ".");
+            }
+        }
+
+        internal static void VerifyPatched(string game)
+        {
+            if (Hash(Path.Combine(game, "Psychonauts.exe")) != PatchedHash)
+                throw new IOException("Version 1.04 was not detected in the selected folder.");
         }
 
         internal static void Apply(string game, string installer)
         {
+            if (GameRunning()) throw new IOException("Close Psychonauts before updating the PC CD installation.");
             game = Path.GetFullPath(game);
             installer = Path.GetFullPath(installer);
             RejectReparse(game);
@@ -107,43 +211,18 @@ namespace BrainTumbler
             {
                 File.Copy(installer, executable, false);
                 if (Hash(executable) != InstallerHash) throw new IOException("The copied patch failed verification.");
-                Directory.CreateDirectory(partial);
-                var manifest = new StringBuilder();
-                manifest.Append("{\n  \"source_exe_sha256\": \"").Append(OriginalHash)
-                    .Append("\",\n  \"patch_installer_sha256\": \"").Append(InstallerHash)
-                    .Append("\",\n  \"files\": {\n");
-                for (int i = 0; i < PatchFiles.Length; ++i)
-                {
-                    string rel = PatchFiles[i], dst = Path.Combine(partial, rel);
-                    Directory.CreateDirectory(Path.GetDirectoryName(dst));
-                    File.Copy(Path.Combine(game, rel), dst, false);
-                    string digest = Hash(dst);
-                    if (rel == "Psychonauts.exe" && digest != OriginalHash)
-                        throw new IOException("The original executable changed during backup.");
-                    manifest.Append("    \"").Append(rel).Append("\": \"").Append(digest)
-                        .Append(i + 1 == PatchFiles.Length ? "\"\n" : "\",\n");
-                }
-                manifest.Append("  }\n}\n");
-                File.WriteAllText(Path.Combine(partial, "manifest.json"), manifest.ToString(), new UTF8Encoding(false));
+                WriteBackup(game, partial, PatchFiles, OriginalHash);
                 Directory.Move(partial, backup);
                 if (!IsUnpatched(game)) throw new IOException("The game changed after backup. Backup: " + backup);
-                var start = new ProcessStartInfo(executable) {
-                    WorkingDirectory = game, UseShellExecute = true, Verb = "runas"
-                };
+                if (GameRunning()) throw new IOException("Close Psychonauts before updating. Backup: " + backup);
                 // Hold the verified executable open without write or delete sharing
-                // while Windows launches it with administrator permission.
+                // while the elevated helper launches it.
                 using (var locked = File.Open(executable, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
                     if (Hash(executable) != InstallerHash) throw new IOException("The copied patch failed verification.");
-                    using (var process = Process.Start(start))
-                    {
-                        if (process == null) throw new IOException("The patch wizard did not start. Backup: " + backup);
-                        process.WaitForExit();
-                        if (process.ExitCode != 0) throw new IOException("The patch wizard exited with code " + process.ExitCode + ". Backup: " + backup);
-                    }
+                    RunInstaller(executable, game);
                 }
-                if (Hash(Path.Combine(game, "Psychonauts.exe")) != PatchedHash)
-                    throw new IOException("Version 1.04 was not detected in the selected folder. Backup: " + backup);
+                VerifyPatched(game);
             }
             catch (Exception ex)
             {

@@ -18,6 +18,9 @@ namespace BrainTumbler
                 catch (Exception) { }
             };
 
+            if (args.Length > 0 && args[0] == "--pc-cd-patch-worker")
+                return PcCdPatch.RunWorker(args);
+
             var theme = Arg(args, "/theme=");
             if (theme != null)
             {

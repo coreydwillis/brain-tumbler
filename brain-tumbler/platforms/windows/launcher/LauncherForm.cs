@@ -1455,6 +1455,11 @@ namespace BrainTumbler
         void ApplyPcCdPatch()
         {
             if (pcCdPatchBusy) return;
+            if (GameRunning())
+            {
+                MessageDialog.Show(this, "PC CD Update", "Close Psychonauts before updating the PC CD installation.", Severity.Warning);
+                return;
+            }
             string game = tbGameDir.Text.Trim();
             if (!PcCdPatch.IsUnpatched(game))
             {
@@ -1477,15 +1482,17 @@ namespace BrainTumbler
             pcCdPatchBusy = true;
             btnPcCdPatch.Enabled = false;
             statusLabel.Text = "Preparing PC CD update...";
-            Task.Factory.StartNew(() => PcCdPatch.Apply(game, installer)).ContinueWith(t => OnUi(() =>
+            Task.Factory.StartNew(() => PcCdPatch.RunElevated(game, installer)).ContinueWith(t => OnUi(() =>
             {
                 pcCdPatchBusy = false;
                 btnPcCdPatch.Enabled = true;
                 statusLabel.Text = "";
                 if (t.IsFaulted)
                     MessageDialog.Show(this, "PC CD Update", t.Exception.GetBaseException().Message, Severity.Error);
-                else
+                else if (t.Result)
                     MessageDialog.Show(this, "PC CD Update", "Version 1.04 was detected. The original files are backed up in the game folder.", Severity.Success);
+                else
+                    MessageDialog.Show(this, "PC CD Update", "The update did not complete. Check the update message for details.", Severity.Warning);
                 SaveImmediate();
             }));
         }
@@ -1745,6 +1752,11 @@ namespace BrainTumbler
         void StartGame(bool multiplayerMode, Func<bool> start)
         {
             if (gameWatch.Enabled) return;
+            if (pcCdPatchBusy)
+            {
+                MessageDialog.Show(this, "PC CD Update", "Wait for the PC CD update to finish before launching.", Severity.Info);
+                return;
+            }
             if (changingCutLevels)
             {
                 MessageDialog.Show(this, "Cut Content", "Wait for the level files to finish updating.", Severity.Info);
