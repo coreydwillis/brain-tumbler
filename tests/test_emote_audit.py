@@ -114,6 +114,24 @@ class EmoteAuditTests(unittest.TestCase):
                               f'"anims/campkids/{donor}.jan", "{output}"}}', cache)
         self.assertEqual(animations["bobby", "Help"], "anims/bobby/cower.jan")
 
+    def test_laugh_and_help_for_orderly_matador_and_officers(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {(name, emote): anim for name, emote, anim, _, _ in rows}
+        cache = (mods / "character_asset_cache.h").read_text(encoding="utf-8")
+        for name, folder, idle in (
+            ("crispin", "orderly", "orderly/ord_pose"),
+            ("matador", "matador", "matador/matador_a_breathe"),
+            ("kidcoach", "kid_coach", "kid_coach/kidcoach_idle"),
+            ("napoleon", "napoleon", "napoleon/nap_stand_game_idle"),
+        ):
+            for emote, motion, donor in (("Laugh", "laugh", "laugh01"), ("Help", "cower", "cower01")):
+                output = f"anims/{folder}/psycoop_{motion}.jan"
+                self.assertEqual(animations[name, emote], output)
+                self.assertIn(f'{{"anims/{idle}.jan", "anims/campkids/breathe.jan", '
+                              f'"anims/campkids/{donor}.jan", "{output}"}}', cache)
+
     def test_dance_retargets_for_unique_rigs(self):
         mods = ROOT / "src/mods"
         rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
