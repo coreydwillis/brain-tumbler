@@ -26,6 +26,28 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
         self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
 
+    def test_humanoid_dances_use_retargeted_animations(self):
+        import re
+
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        dances = {name: animation for name, emote, animation, _, _ in rows if emote == "Dance"}
+        cache = (mods / "character_asset_cache.h").read_text(encoding="utf-8")
+        jobs = dict((output, idle) for idle, output in re.findall(
+            r'\{"([^"]+)",\s*"anims/campkids/breathe.jan",\s*'
+            r'"anims/campkids/dance01.jan",\s*"([^"]+)"\}', cache))
+        for name, folder, idle in (
+            ("bobby", "bobby", "bobby/b_breathe"),
+            ("gloria", "gloria", "gloria/gloriatalka"),
+            ("fred", "fred_bonaparte", "fred_bonaparte/bona_idle"),
+            ("fredtshirt", "fred_bonaparte", "fred_bonaparte/bona_idle"),
+            ("napoleon", "napoleon", "napoleon/nap_stand_game_idle"),
+        ):
+            output = f"anims/{folder}/psycoop_dance.jan"
+            self.assertEqual(dances[name], output, name)
+            self.assertEqual(jobs[output], f"anims/{idle}.jan", name)
+
     def test_follow_retargets_match_character_skeletons(self):
         import re
 
