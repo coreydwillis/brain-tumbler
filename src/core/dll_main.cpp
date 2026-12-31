@@ -16,6 +16,7 @@
 #include "adapter/save_block.h"
 #include "adapter/video_skip_filter.h"
 #include "adapter/win32_scanner.h"
+#include "adapter/win32_smart_camera.h"
 #include "adapter/win32_web_bindings.h"
 #include "core/autosave_path.h"
 #include "core/config.h"
@@ -1263,6 +1264,20 @@ void tick_win32_movie_frame() {
     s.net.tick_without_game(dt);
 }
 
+void apply_win32_smart_camera(bool enabled) {
+    static const auto location = []() -> std::optional<SmartCameraLocation> {
+        const auto* image = reinterpret_cast<const std::uint8_t*>(GetModuleHandleA(nullptr));
+        if (!image) return std::nullopt;
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(image + dos->e_lfanew);
+        return find_win32_smart_camera(image, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(image)),
+                                       nt->OptionalHeader.SizeOfImage);
+    }();
+    if (!location) return;
+    const auto app = *reinterpret_cast<const std::uint32_t*>(location->app_slot);
+    if (app) *reinterpret_cast<std::uint8_t*>(app + location->field_offset) = enabled ? 1 : 0;
+}
+
 // The game stops drawing when it's minimized or loads for long. This keeps the network going until it
 // draws again. It never waits for the lock: the game can quit, or load a level, while a frame holds it.
 void run_win32_net_without_frames() {
@@ -1328,6 +1343,7 @@ void tick_win32_game_frame() {
             s.profile_settings = load_user_profile_settings(s.game_dir);
             if (s.profile_settings.should_apply()) {
                 s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+                apply_win32_smart_camera(s.profile_settings.smart_camera);
                 write_win_log("[multiplayer] Applied user Psychonauts profile & launcher camera settings (invert_h=" +
                               std::string(s.profile_settings.invert_cam_horiz ? "1" : "0") +
                               ", invert_v=" + (s.profile_settings.invert_cam_vert ? "1" : "0") + ")");
@@ -1338,6 +1354,7 @@ void tick_win32_game_frame() {
         if (!lvl.empty() && lvl != "STMU" && lvl != "MENU" && lvl != "INIT" && lvl != "ST00") {
             s.gameplay_profile_reapplied = true;
             s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+            apply_win32_smart_camera(s.profile_settings.smart_camera);
         }
     }
 
