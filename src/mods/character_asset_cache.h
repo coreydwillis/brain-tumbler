@@ -1126,7 +1126,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v36";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v37";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -1951,6 +1951,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"", "anims/lungfish/lungfish_shake_out.jan"},
             {"", "anims/lungfish/lungfish_smdam.jan"},
             {"LOCB.apf", "anims/lungfish_citizens/heartattack.jan"},
+            {"", "anims/lungfish_citizens/backaway1.jan"},
             {"", "anims/lungfish_citizens/talkidle1_loop.jan"},
             {"", "anims/lungfish_citizens/zealot_levitate_flycycle.jan"},
             {"LOCB.apf", "anims/lungfish_citizens/zealot_pointl.jan"},
@@ -2356,7 +2357,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v36\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v37\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;
