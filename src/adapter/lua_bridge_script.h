@@ -5518,6 +5518,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
         if __psycoop_sync_actor_particles then
             __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f, step)
         end
+        if __psycoop_sync_rail_fx then __psycoop_sync_rail_fx(key, x, y, z, ry, a) end
     end
 
     -- Host / Area-Host NPC & Enemy Movement + Animation Sync
@@ -8615,6 +8616,38 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
 
 // Short effects around players, such as the shockwave of a slam. Each is an object of the game's own effect class.
 constexpr const char* kSharedLuaHelperChunkFx = R"lua(
+    function __psycoop_sync_rail_fx(key, x, y, z, ry, a)
+        if strfind(a, "railslide", 1, 1) then
+            local rail_fx = __psycoop_rail_fx(__psycoop_level)
+            if rail_fx then __psycoop_hold_fx(key, "rail", rail_fx, x, y + 5, z, ry) end
+        end
+    end
+
+    -- Only use a rail effect when the level provides exactly one variant.
+    -- The remote animation does not identify the surface of the rail.
+    function __psycoop_rail_fx(level)
+        if not strfind or type(level) ~= "string" or level == "" then return nil end
+        local needle = " " .. level .. " "
+        local found = nil
+        if strfind(" ASUP BBA1 BBA2 BBLT BVRB CAKC CAKC_NIGHT CARE CARE_NIGHT LLLL MCTC MIFL MILL MMI2 ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideMetalFX"
+        end
+        if strfind(" CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL THCW THMS WWMA ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideWoodFX"
+        end
+        if strfind(" LOMA MMI1 MMI2 ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideElectroFX"
+        end
+        if strfind(" SACU ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideSACUFX"
+        end
+        return found
+    end
+
     if __psycoop_fx_live == nil then __psycoop_fx_live = {} end    -- what's playing now, in places 1 to 16
     if __psycoop_fx_moves == nil then __psycoop_fx_moves = {} end  -- the moves each player is in the middle of
     if __psycoop_fx_clock == nil then __psycoop_fx_clock = {} end
@@ -8628,6 +8661,10 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     __psycoop_fx_endless['Global.Effects.FireStartFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.DusterEndFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.ConfusionBombFX'] = 1.0
+    __psycoop_fx_endless['Global.Effects.RailSlideMetalFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.RailSlideWoodFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.RailSlideElectroFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.RailSlideSACUFX'] = 0.25
 
     -- Black Velvetopia has its own versions of these, and not the others
     __psycoop_fx_velvet = {}
