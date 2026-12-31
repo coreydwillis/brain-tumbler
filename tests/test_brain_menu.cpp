@@ -2058,8 +2058,9 @@ struct ServerThread {
     RelayServer relay;
     std::atomic<bool> done{false};
     std::thread thread;
-    explicit ServerThread(const std::string& games = std::string(kGameId)) {
+    explicit ServerThread(const std::string& games = std::string(kGameId), std::size_t code_limit = 0) {
         std::string error;
+        if (code_limit) relay.set_code_guess_limit(code_limit);
         PSY_CHECK(relay.set_games(games, error) && relay.start(0));
         thread = std::thread([this] {
             while (!done) {
@@ -2220,7 +2221,7 @@ void test_room_before_joining() {
 
 // The same against a real server, with a real host
 void test_room_lookup() {
-    ServerThread server(std::string(kGameId) + ",othergame");
+    ServerThread server(std::string(kGameId) + ",othergame", 3);
     CoopConfig cfg = base_config(27974);
     cfg.relay_host = "127.0.0.1";
     cfg.relay_port = server.relay.local_port();
@@ -2246,7 +2247,8 @@ void test_room_lookup() {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     PSY_CHECK(ask("HOUSE-1").answer == RoomAnswer::OtherGame);
     RoomAnswer last = RoomAnswer::NotFound;
-    for (int i = 0; i < 30 && last == RoomAnswer::NotFound; ++i) last = ask("GUESS-" + std::to_string(i)).answer;
+    // Use a small configured limit so this checks code guessing without flooding UDP.
+    for (int i = 0; i < 6 && last == RoomAnswer::NotFound; ++i) last = ask("GUESS-" + std::to_string(i)).answer;
     PSY_CHECK(last == RoomAnswer::TooMany);
     host.stop();
     server.stop();
