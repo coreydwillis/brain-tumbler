@@ -206,7 +206,7 @@ struct CutContentSections: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url?.path else { return }
-        work(done: "") { _ in
+        work(reportErrors: true) { _ in
             let found = try CutContent.scanPrototype(folder: folder)
             DispatchQueue.main.async {
                 prototypeFolder = folder
@@ -230,7 +230,7 @@ struct CutContentSections: View {
     }
 
     /// Runs a task beside the window, then shows the levels that are there. Without a `done` text it's silent.
-    private func work(done: String? = nil, _ task: @escaping (String) throws -> Void) {
+    private func work(done: String? = nil, reportErrors: Bool = false, _ task: @escaping (String) throws -> Void) {
         guard !busy, !changingFiles else { return }
         if done != nil && gameRunning() {
             status = ""
@@ -253,12 +253,15 @@ struct CutContentSections: View {
                 status = ""
                 levels = ready
                 if !ready.contains(where: { $0.id == picked }) { picked = ready.first?.id ?? "" }
-                guard let done else { return }
-                guard let problem else { return notify(done) }
-                let alert = NSAlert()
-                alert.messageText = "Cut Content"
-                alert.informativeText = problem
-                alert.runModal()
+                if let problem {
+                    guard done != nil || reportErrors else { return }
+                    let alert = NSAlert()
+                    alert.messageText = "Cut Content"
+                    alert.informativeText = problem
+                    alert.runModal()
+                } else if let done, !done.isEmpty {
+                    notify(done)
+                }
             }
         }
     }
