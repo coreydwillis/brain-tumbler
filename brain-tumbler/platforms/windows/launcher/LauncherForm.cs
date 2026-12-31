@@ -2040,6 +2040,17 @@ namespace BrainTumbler
             }
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (pcCdPatchBusy && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                statusLabel.Text = "Wait for the PC CD update to finish.";
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             if (saveDebounce.Enabled)
