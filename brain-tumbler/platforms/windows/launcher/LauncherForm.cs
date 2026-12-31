@@ -305,6 +305,7 @@ namespace BrainTumbler
                                 throw new InvalidOperationException("Page " + i + " has clipped content: " + child.Bounds + " in " + pages[i].ClientSize);
                     }
                 }
+                VerifySettingsSearch();
             }
             finally { Size = originalSize; navigatingBack = false; }
             navigatingBack = true;

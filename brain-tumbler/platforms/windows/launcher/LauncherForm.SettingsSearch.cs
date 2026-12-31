@@ -11,6 +11,7 @@ namespace BrainTumbler
         readonly TextField settingsSearch = new TextField();
         readonly List<SettingsResult> searchResults = new List<SettingsResult>();
         InkLabel noSearchResults;
+        bool showingNoSearchResults;
 
         void BuildSettingsSearch()
         {
@@ -58,7 +59,8 @@ namespace BrainTumbler
             bool searching = !string.IsNullOrWhiteSpace(settingsSearch.Text);
             foreach (var item in navItems) item.Visible = !searching;
             var matches = SettingsSearch.Find(settingsSearch.Text);
-            noSearchResults.Visible = searching && matches.Length == 0;
+            showingNoSearchResults = searching && matches.Length == 0;
+            noSearchResults.Visible = showingNoSearchResults;
             int top = Theme.S(62);
             for (int i = 0; i < matches.Length; i++)
             {
@@ -79,6 +81,23 @@ namespace BrainTumbler
             settingsSearch.Text = "";
             ShowPage(index);
             navItems[index].Focus();
+        }
+
+        void VerifySettingsSearch()
+        {
+            try
+            {
+                settingsSearch.Text = "inverted vertical";
+                var match = searchResults.FirstOrDefault(r => r.Item.Title == "Vertical Camera (Y)");
+                if (match == null) throw new InvalidOperationException("Camera search did not find vertical inversion");
+                OpenSettingsResult(match.Item);
+                if (pageNames[currentPage] != match.Item.Tab || settingsSearch.Text.Length != 0)
+                    throw new InvalidOperationException("Search did not open the selected category");
+                settingsSearch.Text = "no matching setting";
+                if (!showingNoSearchResults || searchResults.Count != 0)
+                    throw new InvalidOperationException("Search did not show the empty state");
+            }
+            finally { settingsSearch.Text = ""; }
         }
     }
 
