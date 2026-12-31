@@ -98,8 +98,9 @@ namespace BrainTumbler
 
         // Game
         TextField tbGameDir, tbExtraArgs;
-        FluentButton btnGogInstall;
-        bool gogInstallerFound;
+        FluentButton btnGogInstall, btnPcCdPatch;
+        RowCard pcCdPatchRow;
+        bool gogInstallerFound, pcCdPatchBusy;
 
         // Bottom buttons
         FluentButton btnPlay;
@@ -891,6 +892,11 @@ namespace BrainTumbler
 
             AddRow(page, y, "GOG Backup Installer", "Install the game from setup_psychonauts_*.exe and its .bin files", btnGogInstall);
             y += 72;
+            btnPcCdPatch = Theme.Button("Apply 1.04...", false);
+            btnPcCdPatch.Click += (o, e) => ApplyPcCdPatch();
+            pcCdPatchRow = AddRow(page, y, "PC CD Update", "Back up the original files and run your verified official patch.", btnPcCdPatch);
+            ShowRow(pcCdPatchRow, false);
+            y += 72;
 
             y = AddHeading(page, "Extra Launch Arguments", y);
             var argsCard = AddCard(page, y, 64);
@@ -1446,9 +1452,49 @@ namespace BrainTumbler
             }));
         }
 
+        void ApplyPcCdPatch()
+        {
+            if (pcCdPatchBusy) return;
+            string game = tbGameDir.Text.Trim();
+            if (!PcCdPatch.IsUnpatched(game))
+            {
+                MessageDialog.Show(this, "PC CD Update", "Choose a verified unpatched 2005 PC CD installation first.", Severity.Warning);
+                return;
+            }
+            string installer;
+            using (var dialog = new OpenFileDialog {
+                Title = "Choose the Official Psychonauts 1.04 Patch",
+                Filter = "Windows patch (*.exe)|*.exe",
+                CheckFileExists = true
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                installer = dialog.FileName;
+            }
+            if (!MessageDialog.Ask(this, "Apply PC CD Update",
+                "Brain Tumbler will verify your patch and back up the original files in the game folder. Windows may ask for administrator permission. In the patch wizard, select this folder:\n\n" + game,
+                Severity.Warning, "Continue")) return;
+            pcCdPatchBusy = true;
+            btnPcCdPatch.Enabled = false;
+            statusLabel.Text = "Preparing PC CD update...";
+            Task.Factory.StartNew(() => PcCdPatch.Apply(game, installer)).ContinueWith(t => OnUi(() =>
+            {
+                pcCdPatchBusy = false;
+                btnPcCdPatch.Enabled = true;
+                statusLabel.Text = "";
+                if (t.IsFaulted)
+                    MessageDialog.Show(this, "PC CD Update", t.Exception.GetBaseException().Message, Severity.Error);
+                else
+                    MessageDialog.Show(this, "PC CD Update", "Version 1.04 was detected. The original files are backed up in the game folder.", Severity.Success);
+                SaveImmediate();
+            }));
+        }
+
         void UpdateStatusBars(bool validGame, int profiles, List<string> names)
         {
             var gameDir = tbGameDir.Text.Trim();
+            if (pcCdPatchRow != null)
+                ShowRow(pcCdPatchRow, validGame && PcCdPatch.IsUnpatched(gameDir));
             if (validGame)
             {
                 gameStatusBar.Severity = Severity.Success;

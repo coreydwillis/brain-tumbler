@@ -17,6 +17,17 @@ from brain_tumbler_multiplayer import core, pc_cd  # noqa: E402
 
 
 class TestPcCdSupport(unittest.TestCase):
+    def test_windows_launcher_patch_metadata_matches_cli(self) -> None:
+        import re
+
+        native = (ROOT / "brain-tumbler/platforms/windows/launcher/PcCdPatch.cs").read_text(encoding="utf-8")
+        files = native.split("static readonly string[] PatchFiles = {", 1)[1].split("};", 1)[0]
+        self.assertEqual(tuple(re.findall(r'"([^"]+)"', files)), pc_cd.PATCH_104_FILES)
+        for digest in (core.PC_CD_UNPATCHED_EXE_SHA256, core.PC_CD_104_EXE_SHA256,
+                       core.OFFICIAL_PATCH_104_SHA256):
+            self.assertIn(digest, native)
+        self.assertIn(pc_cd.DEFAULT_BACKUP_DIR_NAME, native)
+
     def test_apply_patch_requires_windows(self) -> None:
         with patch.object(pc_cd.sys, "platform", "linux"), \
                 patch.object(pc_cd, "backup_for_patch_104") as backup, \
