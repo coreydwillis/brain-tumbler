@@ -139,6 +139,12 @@ class CutContentPage(Adw.PreferencesPage):
             if not folder:
                 return
 
+            self._prototype_folder = None
+            self._prototypes = []
+            self.prototype_row.set_model(Gtk.StringList.new([]))
+            self.prototype_row.set_visible(False)
+            self.prototype_add.set_visible(False)
+
             def show(found: list[cut_content.CutLevel]) -> bool:
                 self._prototype_folder = Path(folder)
                 self._prototypes = [level for level in found if level.about != "Scene conversion required"]

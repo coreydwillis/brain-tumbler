@@ -206,6 +206,9 @@ struct CutContentSections: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         guard panel.runModal() == .OK, let folder = panel.url?.path else { return }
+        prototypeFolder = ""
+        prototypes = []
+        prototypePicked = ""
         work(reportErrors: true) { _ in
             let found = try CutContent.scanPrototype(folder: folder)
             DispatchQueue.main.async {

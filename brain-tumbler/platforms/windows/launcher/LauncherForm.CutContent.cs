@@ -116,6 +116,10 @@ namespace BrainTumbler
         {
             string folder = FolderPicker.Select(this, "Choose a Folder With One Xbox Prototype Image (.iso or .bin)");
             if (string.IsNullOrEmpty(folder)) return;
+            prototypeFolder = null;
+            prototypes.Clear();
+            cbPrototype.Items.Clear();
+            foreach (var card in prototypeCards) ShowRow(card, false);
             SetCutContentBusy(true);
             Task.Factory.StartNew(() =>
             {
