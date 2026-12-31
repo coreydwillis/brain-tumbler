@@ -10972,6 +10972,12 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
             elseif __psycoop_puppets[id] and __psycoop_puppet_last_x[id] and DisplayText and
                    (__psycoop_local_downed or 0) ~= 1 and (__psycoop_photo_mode or 0) ~= 1 then
                 local text = "[ DOWNED! STAY CLOSE TO REVIVE ]"
+                local x, y, z = __psycoop_puppet_last_x[id], __psycoop_puppet_last_y[id], __psycoop_puppet_last_z[id]
+                if y and z and sqrt then
+                    local dx, dy, dz = lx - x, ly - y, lz - z
+                    local meters = floor(sqrt(dx * dx + dy * dy + dz * dz) / 100 + 0.5)
+                    text = "[ DOWNED! " .. meters .. "m - STAY CLOSE TO REVIVE ]"
+                end
                 if r.by and r.by == __psycoop_local_slot then
                     text = "[ REVIVING " .. __psycoop_revive_bar(r.step) .. " STAY CLOSE ]"
                 elseif r.by then
