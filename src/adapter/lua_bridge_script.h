@@ -2076,6 +2076,7 @@ struct GameModeFxState {
     std::int64_t last_radio_state = 0;
     std::string last_radio_level;
     std::uint32_t frozen_mask = 0;
+    bool local_frozen_marker = false;
     bool radio_seen_playing = false;
     std::uint64_t radio_failed_tracks = 0;
     std::int64_t radio_retry_state = 0;
@@ -2300,8 +2301,9 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             fx.radio_retry_state = 0;
             adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
         }
-        if (fx.frozen_mask) {
+        if (fx.frozen_mask || fx.local_frozen_marker) {
             fx.frozen_mask = 0;
+            fx.local_frozen_marker = false;
             adapter.execute_game_lua("if __psycoop_set_frozen then __psycoop_set_frozen({}) end");
         }
         if (fx.br_zone_active) {
@@ -3029,13 +3031,17 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             }
         }
     }
-    if (frozen != fx.frozen_mask || (frozen && fx.resync_tick_counter == 0)) {
+    const bool local_frozen = mode == GameMode::FreezeTag && rs == RoundState::Active && me_caught && !me_seeker;
+    if (frozen != fx.frozen_mask || local_frozen != fx.local_frozen_marker ||
+        ((frozen || local_frozen) && fx.resync_tick_counter == 0)) {
         std::string script = "if __psycoop_set_frozen then __psycoop_set_frozen({";
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             if (frozen & (std::uint32_t{1} << i)) script += "[" + std::to_string(i) + "]=1,";
         }
+        if (local_frozen) script += "[-1]=1,";
         adapter.execute_game_lua(script + "}) end");
         fx.frozen_mask = frozen;
+        fx.local_frozen_marker = local_frozen;
     }
 
     // 3. Native Psychonauts sound effects driven by SyncTable transitions (works on Host + Clients!)
@@ -4447,6 +4453,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 R"lua(    function __psycoop_set_frozen(frozen)
         local old = __psycoop_frozen or {}
         __psycoop_frozen = frozen
+        if old[-1] and not frozen[-1] and __psycoop_clear_role_marker then __psycoop_clear_role_marker(-1) end
         __psycoop_frozen_aura = __psycoop_frozen_aura or {}
         local id, value = next(old, nil)
         while id ~= nil do
@@ -4677,10 +4684,23 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         end
     end
 
+    -- Slot -1 is reserved for the local player's Freeze Tag marker.
+    function __psycoop_tick_local_frozen_marker()
+        local player = Global and Global.player
+        if __psycoop_frozen and __psycoop_frozen[-1] == 1 and player and GetPosition
+           and (not IsDead or IsDead(player) ~= 1) and __psycoop_tick_role_marker then
+            local x, y, z = GetPosition(player)
+            if x and y and z then __psycoop_tick_role_marker(-1, x, y, z) end
+        elseif __psycoop_clear_role_marker then
+            __psycoop_clear_role_marker(-1)
+        end
+    end
+
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
         if __psycoop_tick_br_zone then __psycoop_tick_br_zone() end
         if __psycoop_tick_ring then __psycoop_tick_ring() end
+        if __psycoop_tick_local_frozen_marker then __psycoop_tick_local_frozen_marker() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
         if __psycoop_tick_talk then __psycoop_tick_talk() end
