@@ -5515,6 +5515,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
         if __psycoop_sync_actor_particles then
             __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f, step)
         end
+        if __psycoop_sync_rail_fx then __psycoop_sync_rail_fx(key, x, y, z, ry, a) end
     end
 
     -- Host / Area-Host NPC & Enemy Movement + Animation Sync
@@ -7665,10 +7666,6 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 24 do
         local fxv = (sin and sin(ry or 0)) or 0
         local fzv = (cos and cos(ry or 0)) or 1
         local bubble_slam = strfind(a, "bubblebomb", 1, 1)
-        if strfind(a, "railslide", 1, 1) then
-            local rail_fx = __psycoop_rail_fx(__psycoop_level)
-            if rail_fx then __psycoop_hold_fx(key, "rail", rail_fx, x, y + 5, z, ry) end
-        end
         -- Keep these emitters attached to the moving bubble. A stale flag alone
         -- must never leave rings running after the player stops or changes level.
         if hb(f, 65536) == 1 and hb(f, 512) ~= 1 and not bubble_slam and not strfind(a, "palmbomb", 1, 1) then
@@ -8616,6 +8613,13 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
 
 // Short effects around players, such as the shockwave of a slam. Each is an object of the game's own effect class.
 constexpr const char* kSharedLuaHelperChunkFx = R"lua(
+    function __psycoop_sync_rail_fx(key, x, y, z, ry, a)
+        if strfind(a, "railslide", 1, 1) then
+            local rail_fx = __psycoop_rail_fx(__psycoop_level)
+            if rail_fx then __psycoop_hold_fx(key, "rail", rail_fx, x, y + 5, z, ry) end
+        end
+    end
+
     -- Only use a rail effect when the level provides exactly one variant.
     -- The remote animation does not identify the surface of the rail.
     function __psycoop_rail_fx(level)
