@@ -150,6 +150,15 @@ class EmoteAuditTests(unittest.TestCase):
                 self.assertIn(f'{{"anims/{idle}.jan", "anims/campkids/breathe.jan", '
                               f'"anims/campkids/{donor}.jan", "{output}"}}', cache)
 
+    def test_help_for_creatures(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        animations = {(name, emote): anim for name, emote, anim, _, _ in rows}
+        for name, motion in (("cougar", "cougar/confusion"), ("squirrel", "squirrel/confusion"),
+                             ("thistle", "thistles/confusionreaction"), ("harpy", "harpies/harpiesscreamprep")):
+            self.assertEqual(animations[name, "Help"], f"anims/{motion}.jan")
+
     def test_help_for_lungfish_citizens(self):
         mods = ROOT / "src/mods"
         rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
