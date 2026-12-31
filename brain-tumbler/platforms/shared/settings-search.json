@@ -82,17 +82,17 @@
   {
     "tab": "controls",
     "title": "Horizontal Camera (X)",
-    "keywords": "invert inversion left right mouse"
+    "keywords": "invert inverted inversion left right mouse"
   },
   {
     "tab": "controls",
     "title": "Vertical Camera (Y)",
-    "keywords": "invert inversion up down mouse"
+    "keywords": "invert inverted inversion up down mouse"
   },
   {
     "tab": "controls",
     "title": "First-Person Vertical Aim",
-    "keywords": "invert inversion look aim"
+    "keywords": "invert inverted inversion look aim"
   },
   {
     "tab": "controls",
@@ -177,17 +177,17 @@
   {
     "tab": "accessibility",
     "title": "Horizontal Camera (X)",
-    "keywords": "invert inversion left right controls"
+    "keywords": "invert inverted inversion left right controls"
   },
   {
     "tab": "accessibility",
     "title": "Vertical Camera (Y)",
-    "keywords": "invert inversion up down controls"
+    "keywords": "invert inverted inversion up down controls"
   },
   {
     "tab": "accessibility",
     "title": "First-Person Vertical Aim",
-    "keywords": "invert inversion look aim controls"
+    "keywords": "invert inverted inversion look aim controls"
   },
   {
     "tab": "accessibility",

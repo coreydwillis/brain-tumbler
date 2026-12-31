@@ -18,6 +18,7 @@ class SettingsSearchTests(unittest.TestCase):
         self.assertEqual(search("god mode")[0][:2], ("accessibility", "Invincibility"))
         self.assertEqual(search("rumble gamepad")[0][:2], ("controls", "Controller Vibration"))
         self.assertTrue(any(title == "Vertical Camera (Y)" for _, title, _ in search("invert vertical")))
+        self.assertTrue(any(title == "Vertical Camera (Y)" for _, title, _ in search("inverted vertical")))
 
     def test_catalog_is_unique_and_results_are_bounded(self):
         keys = [(tab, title) for tab, title, _ in CATALOG]

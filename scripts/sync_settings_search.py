@@ -41,7 +41,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     changed = []
     for path, content in generate().items():
-        if not path.exists() or path.read_bytes() != content.encode():
+        if not path.exists() or path.read_text(encoding="utf-8") != content:
             changed.append(str(path))
             if not args.check:
                 path.write_bytes(content.encode())
