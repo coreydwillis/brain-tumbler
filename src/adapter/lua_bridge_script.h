@@ -4544,7 +4544,8 @@ R"lua(    -- A colored thought bubble marks the players who matter in these mode
         local role = (__psycoop_puppet_seeker and __psycoop_puppet_seeker[id]) or 0
         local frozen = __psycoop_frozen and __psycoop_frozen[id] == 1
         local ghost = (__psycoop_puppet_ghost and __psycoop_puppet_ghost[id]) or 0
-        local kind = role == 2 and 2 or (frozen and role == 0 and 1 or 0)
+        -- HuntSeeker is only assigned when Censor disguises are disabled.
+        local kind = role == 3 and 3 or (role == 2 and 2 or (frozen and role == 0 and 1 or 0))
         if ghost ~= 0 or (__psycoop_photo_mode or 0) == 1 then kind = 0 end
         if marker and IsDead and IsDead(marker.ent) == 1 then
             __psycoop_role_markers[id] = nil
@@ -4570,6 +4571,7 @@ R"lua(    -- A colored thought bubble marks the players who matter in these mode
             if EnableAuras then EnableAuras(1) end
             if SetEntityAuraColor then
                 if kind == 2 then SetEntityAuraColor(marker.ent, 1.0, 0.12, 0.12, 1.0)
+                elseif kind == 3 then SetEntityAuraColor(marker.ent, 1.0, 0.48, 0.12, 1.0)
                 else SetEntityAuraColor(marker.ent, 0.20, 0.75, 1.0, 1.0) end
             end
             __psycoop_set_ent_visible(marker.ent, 1)
