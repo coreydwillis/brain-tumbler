@@ -562,6 +562,19 @@ void test_mode_role_markers() {
         __psycoop_frozen[1] = nil
         __psycoop_tick_role_marker(1, 40, 50, 60)
         assert(marker.on == 0)
+        -- Role 1 also represents disguised seekers, so it must not reveal them.
+        __psycoop_puppet_seeker[1] = 3
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 1 and marker.r == 1 and marker.g == 0.48 and spawned == 1)
+        __psycoop_puppet_seeker[1] = 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_puppet_seeker[1] = 3
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_photo_mode = 0
         __psycoop_clear_role_marker(1)
         assert(dead[marker] and not __psycoop_role_markers[1])
     )");
