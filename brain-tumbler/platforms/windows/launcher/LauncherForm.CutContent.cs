@@ -36,7 +36,7 @@ namespace BrainTumbler
             btnRemoveCut = HostingButton("Remove", false, RemoveCutLevels);
             btnPrototype = HostingButton("Choose...", false, ChoosePrototype);
             btnAddPrototype = HostingButton("Add Level", true, AddPrototype);
-            MatchWidths(btnMuseum, btnDisc, btnPlayCut, btnRemoveCut, btnPrototype);
+            MatchWidths(btnMuseum, btnDisc, btnPlayCut, btnRemoveCut, btnPrototype, btnAddPrototype);
 
             int y = AddHeading(page, "Museum", 4);
             y = AddNote(page, y, "Walk around the Main Lodge and read how Psychonauts changed between versions. Nothing is saved there.");
