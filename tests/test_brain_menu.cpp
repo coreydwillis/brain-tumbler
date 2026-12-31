@@ -496,7 +496,7 @@ void test_held_key_and_player() {
     PSY_CHECK(!p.game.shown.empty() && p.game.shown.back() == CharacterId::Raz);
     for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
     PSY_CHECK(p.list.selected_index == 3);
-    PSY_CHECK(p.list.subtitle == CharacterRegistry::about(all[1].id));
+    PSY_CHECK(p.list.subtitle == std::string("Search: Type a name | ") + CharacterRegistry::about(all[1].id));
     for (const auto& c : all) {
         const std::string about = CharacterRegistry::about(c.id);
         PSY_CHECK(!about.empty() && about.size() <= 52); // what fits beside the character on a small screen
@@ -1000,6 +1000,76 @@ void test_hangout_rules_at_start() {
 }
 
 // The character the player picked goes through the door, not Raz
+void test_character_search() {
+    Player p(base_config(27968));
+    p.open_door(kPlayerDoor);
+    p.press(&OverlayKeySnapshot::enter);
+    const auto count = p.list.items.size();
+    p.type("dog");
+    PSY_CHECK(p.list.subtitle.find("Search: dog") == 0 && !p.list.items.empty() && p.list.items.size() < count);
+    bool found_dogen = false;
+    for (const auto& name : p.list.items) {
+        std::string lower = name;
+        for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        PSY_CHECK(lower.find("dog") != std::string::npos);
+        found_dogen |= lower.find("dogen") != std::string::npos;
+    }
+    PSY_CHECK(found_dogen && p.list.selected_index == 0);
+    p.type("zz");
+    PSY_CHECK(p.list.items.size() == 1 && p.list.items[0] == "No matches - clear search");
+    p.press(&OverlayKeySnapshot::backspace);
+    p.press(&OverlayKeySnapshot::backspace);
+    PSY_CHECK(p.list.subtitle.find("Search: dog") == 0 && found_dogen && p.list.items.size() > 0);
+    p.press(&OverlayKeySnapshot::escape);
+    PSY_CHECK(p.list.subtitle.find("Search: Type a name") == 0 && p.list.items.size() == count);
+    OverlayKeySnapshot upper;
+    upper.shift = true;
+    upper.letters['d' - 'a'] = true;
+    p.frame(upper);
+    p.frame();
+    p.type("og");
+    PSY_CHECK(p.list.subtitle.find("Search: Dog") == 0 && !p.list.items.empty());
+    const std::string picked = p.list.items[0];
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.title == "PROFILE" && p.list.shortcuts[0] == picked);
+    p.press(&OverlayKeySnapshot::enter);
+    PSY_CHECK(p.list.subtitle.find("Search: Type a name") == 0 && p.list.items.size() == count);
+
+    // Keep the previewed character selected when it still matches.
+    for (int i = 0; i < 3; ++i) p.press(&OverlayKeySnapshot::down);
+    const std::string selected = p.list.items[static_cast<std::size_t>(p.list.selected_index)];
+    std::string prefix = selected.substr(0, 2);
+    for (char& c : prefix) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    p.type(prefix);
+    PSY_CHECK(p.list.items[static_cast<std::size_t>(p.list.selected_index)] == selected);
+    p.press(&OverlayKeySnapshot::escape);
+
+    const auto pad = [&](std::uint32_t button) {
+        OverlayKeySnapshot keys;
+        keys.pad = button;
+        p.frame(keys);
+        p.frame();
+    };
+    pad(kPadX);
+    PSY_CHECK(p.chat.open && p.chat.prompt_title == "SEARCH CHARACTERS");
+    pad(kPadDown); pad(kPadRight); pad(kPadRight); pad(kPadA); // d
+    PSY_CHECK(p.chat.input_text == "d");
+    pad(kPadB); // Cancel leaves the original filter untouched.
+    PSY_CHECK(!p.chat.open && p.list.subtitle.find("Search: Type a name") == 0);
+    pad(kPadX);
+    pad(kPadDown); pad(kPadRight); pad(kPadRight); pad(kPadA);
+    pad(kPadUp); pad(kPadUp); pad(kPadUp); pad(kPadLeft); pad(kPadA); // Done
+    PSY_CHECK(!p.chat.open && p.list.subtitle.find("Search: d") == 0);
+    for (const auto& name : p.list.items) {
+        const auto& characters = CharacterRegistry::builtins();
+        const auto found = std::find_if(characters.begin(), characters.end(), [&](const auto& c) { return c.display_name == name; });
+        PSY_CHECK(found != characters.end());
+        std::string searchable = found->display_name + std::string(" ") + found->short_name;
+        for (char& c : searchable) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        PSY_CHECK(searchable.find('d') != std::string::npos);
+    }
+}
+
 void test_character_during_jump() {
     CoopConfig cfg = base_config(27968);
     cfg.character = "milkman";
@@ -2785,6 +2855,7 @@ int main(int argc, char** argv) {
     test_boss_rush_start();
     test_hangout_is_the_default();
     test_hangout_rules_at_start();
+    test_character_search();
     test_character_during_jump();
     test_private_ip_from_launcher();
     test_join_from_invite();
