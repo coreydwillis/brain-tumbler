@@ -1497,7 +1497,8 @@ namespace BrainTumbler
                     MessageDialog.Show(this, "PC CD Update", "Version 1.04 was detected. The original files are backed up in the game folder.", Severity.Success);
                 else
                     MessageDialog.Show(this, "PC CD Update", "The update did not complete. Check the update message for details.", Severity.Warning);
-                SaveImmediate();
+                var names = LauncherCore.ListProfileNames(game);
+                UpdateStatusBars(LauncherCore.IsValidGameDir(game), names.Count, names);
             }));
         }
 
