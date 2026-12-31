@@ -6,7 +6,7 @@ The code is in `src/net/`: `network_manager.cpp` (what each message does), `peer
 
 ## Protocol 13
 
-Narrative Combat is a shared host rule. Protocol 13 keeps games that do not know this rule from joining the same session. The PsyNet 2.8 server accepts numeric game versions. Before releasing a protocol 13 build, update the Psychonauts version in the PsyNet game registry and publish the updated server metadata. The pinned server remains compatible with the wire format.
+Narrative Combat is a shared host rule. Protocol 13 keeps games that do not know this rule from joining the same session. The PsyNet 2.8 server accepts numeric game versions. The PsyNet 2.9.0 lists protocol 13 for Psychonauts. Server owners should update the server image alongside the game release.
 
 ## Switching out of Co-op
 
@@ -123,7 +123,7 @@ Players can only play together when their games have the same `kProtocolVersion`
 | 2.1.8 | 10 |
 | 2.1.9 | 11 |
 | 2.1.10 | 12 |
-| Current development | 13 |
+| 2.1.11 | 13 |
 
 [Packets](developer-guide.md#packets) says when to raise it. Between versions that share a number:
 
