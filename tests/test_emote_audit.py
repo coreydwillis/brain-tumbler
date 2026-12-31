@@ -107,8 +107,10 @@ class EmoteAuditTests(unittest.TestCase):
                                      (mods / "emote_tables.h").read_text(encoding="utf-8")))
         cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
         self.assertEqual(cues["milla", "Help"], "MINO042MI@mivoice")
-        self.assertEqual(cues["milla", "Dance"], "CAEH001MI@cavoice")
+        self.assertEqual(cues["milla", "Dance"], "MITU098MI@mivoice")
         self.assertEqual(cues["milla", "Follow"], "MITU204MI@mivoice")
+        self.assertEqual(cues["raz", "Follow"], "BBBI119RA@bbvoice")
+        self.assertEqual(cues["ford", "Laugh"], "ASBQ002FO@asvoice")
         self.assertEqual(cues["kidcoach", "Laugh"], "MCVI002OL@mcvoice")
 
     def test_boyd_and_pokeylope_use_their_own_voice(self):

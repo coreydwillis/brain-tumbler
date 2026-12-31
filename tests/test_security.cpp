@@ -2216,6 +2216,7 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 5).cue == "BVWS002RA");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 6).cue == "BBBI119RA");
         const auto oleander = CharacterRegistry::find_by_short_name("oleander");
         PSY_CHECK(oleander && CharacterRegistry::select_emote_voice(*oleander, 5).cue == "LOAJ016CO");
         const auto dogen = CharacterRegistry::find_by_short_name("dogen");
@@ -2243,7 +2244,7 @@ int main() {
             PSY_CHECK(character && CharacterRegistry::select_emote_voice(*character, 2).cue == "TambourineTrampoline");
             PSY_CHECK(CharacterRegistry::select_emote_voice(*character, 2).bank == "mifx");
             const auto laugh = CharacterRegistry::select_emote_voice(*character, 4);
-            PSY_CHECK(laugh.cue == (std::string(name) == "vernon" ? "GLGO000VE" : "GLGO024FO"));
+            PSY_CHECK(laugh.cue == (std::string(name) == "vernon" ? "GLGO000VE" : "ASBQ002FO"));
         }
         for (const char* name : {"bobby", "fred", "fredtshirt"}) {
             const auto character = CharacterRegistry::find_by_short_name(name);
