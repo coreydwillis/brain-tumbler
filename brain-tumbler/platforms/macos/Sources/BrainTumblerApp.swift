@@ -3029,6 +3029,8 @@ struct ContentView: View {
                 Text("4x").tag(4)
                 Text("8x").tag(8)
             }
+            Text("Recomp on macOS uses Default (1x) while the purple bar is investigated. Your selection is kept for other engines.")
+                .font(.caption)
             Picker("Character Shadow Resolution", selection: $enhancedGraphics.shadow_resolution) {
                 Text("Default (1x)").tag(1)
                 Text("2x (256 / 128)").tag(2)

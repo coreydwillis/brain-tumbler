@@ -159,13 +159,19 @@ int main(int argc, char **argv) {
 #ifdef __APPLE__
     const char *old_shadow = getenv("PSY_GFX_SHADOW_RES");
     char *saved_shadow = old_shadow ? strdup(old_shadow) : NULL;
+    const char *old_blur = getenv("PSY_GFX_BLUR_QUALITY");
+    char *saved_blur = old_blur ? strdup(old_blur) : NULL;
     CHECK(setenv("PSY_GFX_SHADOW_RES", "8", 1) == 0, "set the requested shadow size");
+    CHECK(setenv("PSY_GFX_BLUR_QUALITY", "8", 1) == 0, "set the requested blur size");
 #endif
     const RecompPlugin *plugin = start(&host);
 #ifdef __APPLE__
     CHECK(getenv("PSY_GFX_SHADOW_RES") && !strcmp(getenv("PSY_GFX_SHADOW_RES"), "1"), "Mac shadows use the original size");
+    CHECK(getenv("PSY_GFX_BLUR_QUALITY") && !strcmp(getenv("PSY_GFX_BLUR_QUALITY"), "1"), "Mac blur targets use the original size");
     if (saved_shadow) { setenv("PSY_GFX_SHADOW_RES", saved_shadow, 1); free(saved_shadow); }
     else unsetenv("PSY_GFX_SHADOW_RES");
+    if (saved_blur) { setenv("PSY_GFX_BLUR_QUALITY", saved_blur, 1); free(saved_blur); }
+    else unsetenv("PSY_GFX_BLUR_QUALITY");
 #endif
     CHECK(plugin && plugin->version == RECOMP_PLUGIN_VERSION, "the library starts");
     if (!mode) return single_player(plugin);
