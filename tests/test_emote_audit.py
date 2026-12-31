@@ -26,6 +26,21 @@ class EmoteAuditTests(unittest.TestCase):
         self.assertEqual(dalmatian["Wave"], "BVDA052DA@bvvoice")
         self.assertEqual(dalmatian["Follow"], "BVDA006DA@bvvoice")
 
+    def test_dance_retargets_for_unique_rigs(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        dances = {name: animation for name, emote, animation, _, _ in rows if emote == "Dance"}
+        cache = (mods / "character_asset_cache.h").read_text(encoding="utf-8")
+        for name, idle in (("jasper", "jasper/breathidle"),
+                           ("phantom", "phantom/phantom_breathe"),
+                           ("knifethrower", "knifethrower/breathe_idle")):
+            output = f"anims/{name}/psycoop_dance.jan"
+            self.assertEqual(dances[name], output, name)
+            job = (f'{{"anims/{idle}.jan", "anims/campkids/breathe.jan", '
+                   f'"anims/campkids/dance01.jan", "{output}"}}')
+            self.assertIn(job, cache, name)
+
     def test_humanoid_dances_use_retargeted_animations(self):
         import re
 
