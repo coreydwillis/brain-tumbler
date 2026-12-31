@@ -6407,6 +6407,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_lava_y = nil
             __psycoop_br_zone = nil
             __psycoop_br_zone_ent = nil
+            __psycoop_br_storm_ent = nil
             __psycoop_br_final_ent = nil
             __psycoop_br_final_radius = nil
             __psycoop_ring_ents = {}
@@ -9895,11 +9896,51 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         __psycoop_br_zone = {x = x, y = y, z = z, r = radius, final_r = final_radius, ttl = 240}
     end
 
+    -- A small warning around the local player while outside the safe zone.
+    function __psycoop_tick_br_storm(zone)
+        local ent = __psycoop_br_storm_ent
+        if ent and IsDead and IsDead(ent) == 1 then
+            ent = nil
+            __psycoop_br_storm_ent = nil
+        end
+        local player = Global and Global.player
+        local x, y, z
+        if player and GetPosition and (__psycoop_photo_mode or 0) ~= 1 and (__psycoop_ghost_state or 0) == 0
+           and (not IsDead or IsDead(player) ~= 1) then
+            x, y, z = GetPosition(player)
+        end
+        local outside = x and y and z and (x - zone.x) * (x - zone.x) + (z - zone.z) * (z - zone.z) > zone.r * zone.r
+        if not outside then
+            if ent then __psycoop_set_ent_visible(ent, 0) end
+            return
+        end
+        if not ent and SetScale and SetPosition and (__psycoop_level_age or 0) >= 30 then
+            ent = __psycoop_spawn_fx_prop('PsyCoopStormWarning', 'characters/thoughtbubble.plb')
+            __psycoop_br_storm_ent = ent
+            if ent then
+                if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+                local cx, cy, cz, ex, ey, ez
+                if GetBoundingBox then cx, cy, cz, ex, ey, ez = GetBoundingBox(ent) end
+                if not ex or ex < 5 or ex > 500 then ex = 60 end
+                if not ey or ey < 5 or ey > 500 then ey = 60 end
+                if not ez or ez < 5 or ez > 500 then ez = 60 end
+                SetScale(ent, 45 / ex, 95 / ey, 45 / ez)
+                if SetEntityColor then SetEntityColor(ent, 1.0, 0.22, 0.08) end
+                if SetEntityAlpha then SetEntityAlpha(ent, 0.22, 0) end
+            end
+        end
+        if ent then
+            SetPosition(ent, x, y + 75, z)
+            __psycoop_set_ent_visible(ent, 1)
+        end
+    end
     function __psycoop_clear_br_zone()
         -- Leave the ring alone if another mode has already taken it over.
         if __psycoop_ring and __psycoop_ring.state == 5 and __psycoop_hide_ring then __psycoop_hide_ring() end
         if __psycoop_br_zone_ent then __psycoop_safe_kill(__psycoop_br_zone_ent) end
         __psycoop_br_zone_ent = nil
+        if __psycoop_br_storm_ent then __psycoop_safe_kill(__psycoop_br_storm_ent) end
+        __psycoop_br_storm_ent = nil
         if __psycoop_br_final_ent then __psycoop_safe_kill(__psycoop_br_final_ent) end
         __psycoop_br_final_ent = nil
         __psycoop_br_final_radius = nil
@@ -9911,6 +9952,7 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if not zone then return end
         zone.ttl = __psycoop_countdown(zone.ttl)
         if zone.ttl <= 0 then __psycoop_clear_br_zone() return end
+        __psycoop_tick_br_storm(zone)
         -- The boundary can still be shown if the sphere cannot be spawned.
         if __psycoop_show_ring then __psycoop_show_ring(zone.x, zone.y, zone.z, zone.r, 5) end
         if not SetScale or not SetPosition or (__psycoop_level_age or 0) < 30 then return end
