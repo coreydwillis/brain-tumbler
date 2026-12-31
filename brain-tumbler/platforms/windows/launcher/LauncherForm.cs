@@ -1383,14 +1383,14 @@ namespace BrainTumbler
 
         void ScheduleSave()
         {
-            if (loading) return;
+            if (loading || pcCdPatchBusy) return;
             saveDebounce.Stop();
             saveDebounce.Start();
         }
 
         void SaveImmediate()
         {
-            if (loading || !AutomaticChecks) return;
+            if (loading || pcCdPatchBusy || !AutomaticChecks) return;
             DisplaySettingsData s; ModernizationFixesData f; ControlSettingsData c; EnhancedGraphicsData eg; GameplayData g;
             Collect(out s, out f, out c, out eg, out g);
             try
@@ -1479,13 +1479,17 @@ namespace BrainTumbler
             if (!MessageDialog.Ask(this, "Apply PC CD Update",
                 "Brain Tumbler will verify your patch and back up the original files in the game folder. Windows may ask for administrator permission. In the patch wizard, select this folder:\n\n" + game,
                 Severity.Warning, "Continue")) return;
+            // Flush pending settings before the backup, then prevent writes until
+            // the elevated worker has finished.
+            saveDebounce.Stop();
+            SaveImmediate();
             pcCdPatchBusy = true;
-            btnPcCdPatch.Enabled = false;
+            Enabled = false;
             statusLabel.Text = "Preparing PC CD update...";
             Task.Factory.StartNew(() => PcCdPatch.RunElevated(game, installer)).ContinueWith(t => OnUi(() =>
             {
                 pcCdPatchBusy = false;
-                btnPcCdPatch.Enabled = true;
+                Enabled = true;
                 statusLabel.Text = "";
                 if (t.IsFaulted)
                     MessageDialog.Show(this, "PC CD Update", t.Exception.GetBaseException().Message, Severity.Error);
