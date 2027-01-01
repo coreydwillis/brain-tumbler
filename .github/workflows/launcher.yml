@@ -205,6 +205,8 @@ jobs:
       - name: Test the launcher
         working-directory: brain-tumbler/platforms/macos
         run: swift test
+      - name: Test mod pack filesystem operations on macOS
+        run: python3 -m unittest discover -s tests -p test_mod_packs_native.py -v
       - name: Build native SwiftUI frontend
         run: ./platforms/macos/build.sh
       - name: Test the built converter for leftover levels
