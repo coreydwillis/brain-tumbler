@@ -457,11 +457,13 @@ def remove_pack(mods_dir, mod_id, backup_dir):
     return backup_pack(folder, backup_dir)
 
 
-def update_pack(source, mods_dir, backup_dir):
+def update_pack(source, mods_dir, backup_dir, *, expected_id=None):
     """Validate and stage an update, retaining the previous pack as a backup."""
     with Path(source).open("rb") as stream:
         data = stream.read(MAX_ARCHIVE + 1)
     manifest = check_runtime_pack(data)
+    if expected_id is not None and manifest["id"] != expected_id:
+        raise PackError(f"This ZIP updates {manifest['id']}, but you selected {expected_id}")
     folder, active = recognized_pack(mods_dir, manifest["id"])
     root = Path(mods_dir)
     with tempfile.TemporaryDirectory(prefix=".brain-tumbler-stage-", dir=root) as temp:
