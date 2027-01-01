@@ -88,23 +88,21 @@ _STYLE_SPECS: dict[str, dict[str, tuple[str, str, tuple[int, int, int], tuple[in
 
 def detect_controller_style(devices: Path | str = "/proc/bus/input/devices") -> str:
     """Match a connected controller, using Xbox-style prompts for the Deck's built-in controls."""
-    deck = is_steam_deck()
-    fallback = "xbox" if deck else "original"
+    fallback = "xbox" if is_steam_deck() else "original"
     try:
         text = Path(devices).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return fallback
     for device in text.split("\n\n"):
-        if not re.search(r"^H: Handlers=.*\bjs\d", device, re.MULTILINE):
+        handlers = re.search(r"^H: Handlers=([^\n]*)", device, re.MULTILINE)
+        if not handlers or not any(re.fullmatch(r"js[0-9]+", token) for token in handlers[1].split()):
             continue
-        vendor = re.search(r"^I: .*\bVendor=([0-9a-fA-F]{4})", device, re.MULTILINE)
-        style = {"054c": "playstation", "057e": "switch"}.get(vendor.group(1).lower() if vendor else "")
-        # Built-in Deck controls or a Steam virtual pad can appear first.
-        # Check for an identifiable external controller before using Xbox prompts.
+        vendor = re.search(r"^I: .*\bVendor=([0-9a-fA-F]{4})\b", device, re.MULTILINE)
+        style = {"045e": "xbox", "054c": "playstation", "057e": "switch"}.get(vendor[1].lower() if vendor else "")
         if style:
             return style
-        if not deck:
-            return "xbox"
+        # Built-in Deck controls and generic pads are Xbox-style fallbacks.
+        fallback = "xbox"
     return fallback
 
 

@@ -101,11 +101,13 @@ class TestControllerPrompts(unittest.TestCase):
             ("057e", "event5 js0", "switch"),
             ("045e", "event5 js0", "xbox"),
             ("054c", "event5 mouse0", "original"),  # a touchpad, not a controller
+            ("054c", "event5 js0-extra", "original"),
         ]:
             with tempfile.TemporaryDirectory() as folder:
                 devices = Path(folder) / "devices"
                 devices.write_text(device.format("046d", "kbd event1") + device.format(vendor, handlers))
-                self.assertEqual(detect_controller_style(devices), expected)
+                with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=False):
+                    self.assertEqual(detect_controller_style(devices), expected)
         with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=False):
             self.assertEqual(detect_controller_style("/nonexistent"), "original")
 
@@ -113,21 +115,33 @@ class TestControllerPrompts(unittest.TestCase):
         with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
             self.assertEqual(detect_controller_style("/nonexistent"), "xbox")
 
-    def test_deck_checks_external_controllers_after_builtin_controls(self) -> None:
+    def test_auto_checks_recognized_controllers_after_generic_pads(self) -> None:
         device = "I: Bus=0003 Vendor={} Product=0001 Version=0001\nH: Handlers={}\n\n"
         with tempfile.TemporaryDirectory() as folder:
             devices = Path(folder) / "devices"
             builtin = device.format("28de", "event1 js0")
-            for vendor, style in (("054c", "playstation"), ("057e", "switch")):
+            for vendor, style in (("045e", "xbox"), ("054c", "playstation"), ("057e", "switch")):
                 with self.subTest(vendor=vendor):
                     devices.write_text(builtin + device.format(vendor, "event2 js1"), encoding="utf-8")
                     with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
                         self.assertEqual(detect_controller_style(devices), style)
                     with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=False):
-                        self.assertEqual(detect_controller_style(devices), "xbox")
+                        self.assertEqual(detect_controller_style(devices), style)
             devices.write_text(builtin + device.format("054c", "event2 mouse0"), encoding="utf-8")
             with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
                 self.assertEqual(detect_controller_style(devices), "xbox")
+
+    def test_auto_uses_first_recognized_pad_with_multiple_external_controllers(self) -> None:
+        builtin = "I: Bus=0003 Vendor=28de Product=0001\nH: Handlers=event1 js0\n\n"
+        xbox = "I: Bus=0003 Vendor=045E Product=0001\nH: Handlers=event2 js10\n\n"
+        playstation = "I: Bus=0003 Vendor=054c Product=0001\nH: Handlers=event3 js11\n\n"
+        with tempfile.TemporaryDirectory() as folder:
+            devices = Path(folder) / "devices"
+            with patch("brain_tumbler.core.controller_prompts.is_steam_deck", return_value=True):
+                devices.write_text(builtin + xbox + playstation, encoding="utf-8")
+                self.assertEqual(detect_controller_style(devices), "xbox")
+                devices.write_text(builtin + playstation + xbox, encoding="utf-8")
+                self.assertEqual(detect_controller_style(devices), "playstation")
 
     def test_control_settings_controller_fields_roundtrip(self) -> None:
         ctrl = ControlSettings(

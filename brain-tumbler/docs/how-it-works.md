@@ -236,7 +236,7 @@ These are on the **Fixes** tab too.
 
 ### Linux and Steam Deck
 
-On Steam Deck, automatic button prompts check for a recognized PlayStation or Nintendo controller even when the built-in controls appear first. Without a recognized external controller, they use Xbox prompts. You can select a prompt style manually in Controls.
+On Linux, automatic button prompts use the first recognized Xbox, PlayStation, or Nintendo controller in the system device list. Generic controls and the built-in Steam Deck controls use Xbox prompts when no recognized controller is listed. You can select a prompt style manually in Controls.
 
 | Fix | What it does |
 | :--- | :--- |
