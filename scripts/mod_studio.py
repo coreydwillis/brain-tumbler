@@ -35,30 +35,63 @@ class Project:
         return data.decode("utf-8")
 
     def save(self, manifest, source):
-        values = {"manifest.json": manifest, "main.lua": source}
+        values = {name: value.replace("\r\n", "\n").replace("\r", "\n")
+                  for name, value in (("manifest.json", manifest), ("main.lua", source))}
         for name, value in values.items():
             limit = mod_pack.MAX_MANIFEST if name == "manifest.json" else mod_pack.MAX_RUNTIME_MOD
             if len(value.encode("utf-8")) > limit:
                 raise mod_pack.PackError(f"{name} exceeds the runtime size limit")
-            if self.read(name) != self.disk[name]:
-                raise mod_pack.PackError(f"{name} changed outside the editor. Reopen the project before saving.")
+        self.check_current()
+        changes = {}
         for name, value in values.items():
-            if value == self.original[name]:
-                continue
-            temporary = None
-            try:
+            if value != self.original[name]:
                 newline = "\r\n" if "\r\n" in self.disk[name] else "\n"
-                raw = value.replace("\n", newline)
-                with tempfile.NamedTemporaryFile(dir=self.folder, delete=False) as stream:
-                    temporary = Path(stream.name)
+                changes[name] = value.replace("\n", newline)
+        staged, backups, published, retained = {}, {}, [], set()
+
+        def prepare(name, raw):
+            with tempfile.NamedTemporaryFile(dir=self.folder, delete=False) as stream:
+                path = Path(stream.name)
+                try:
                     stream.write(raw.encode("utf-8"))
-                os.chmod(temporary, stat.S_IMODE((self.folder / name).stat().st_mode))
-                os.replace(temporary, self.folder / name)
+                except BaseException:
+                    stream.close()
+                    path.unlink(missing_ok=True)
+                    raise
+            try:
+                os.chmod(path, stat.S_IMODE((self.folder / name).stat().st_mode))
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
+            return path
+
+        try:
+            for name, raw in changes.items():
+                staged[name] = prepare(name, raw)
+                backups[name] = prepare(name, self.disk[name])
+            self.check_current()
+            try:
+                for name, path in staged.items():
+                    os.replace(path, self.folder / name)
+                    published.append(name)
+            except BaseException as error:
+                failed = []
+                for name in reversed(published):
+                    try:
+                        os.replace(backups[name], self.folder / name)
+                    except OSError:
+                        retained.add(backups[name])
+                        failed.append(str(backups[name]))
+                if failed:
+                    raise mod_pack.PackError("Save failed and rollback needs recovery from: " + ", ".join(failed)) from error
+                raise
+            for name, raw in changes.items():
                 self.disk[name] = raw
-                self.original[name] = value
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
+                self.original[name] = values[name]
+        finally:
+            for path in (*staged.values(), *backups.values()):
+                if path not in retained:
+                    path.unlink(missing_ok=True)
 
     def check_current(self):
         for name, raw in self.disk.items():

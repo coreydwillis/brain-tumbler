@@ -1,8 +1,10 @@
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -53,6 +55,51 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(project.original["main.lua"], "-- first\n-- second\n")
         project.save(project.original["manifest.json"], "-- edited\n")
         self.assertEqual(path.read_bytes(), b"-- edited\r\n")
+
+    def test_crlf_input_does_not_double_carriage_returns(self):
+        path = self.folder / "main.lua"
+        path.write_bytes(b"-- original\r\n")
+        project = Project(self.folder)
+        project.save(project.original["manifest.json"], "-- first\r\n-- second\r\n")
+        self.assertEqual(path.read_bytes(), b"-- first\r\n-- second\r\n")
+
+    def test_failed_second_replace_rolls_back_first(self):
+        before = {name: (self.folder / name).read_bytes() for name in ("manifest.json", "main.lua")}
+        replace = os.replace
+
+        def fail_second(source, destination):
+            if Path(destination).name == "main.lua":
+                raise PermissionError("file locked")
+            replace(source, destination)
+
+        with patch("mod_studio.os.replace", side_effect=fail_second):
+            with self.assertRaises(PermissionError):
+                self.project.save(self.project.original["manifest.json"] + "\n", "-- new source")
+        for name, data in before.items():
+            self.assertEqual((self.folder / name).read_bytes(), data)
+        self.project.check_current()
+        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ["main.lua", "manifest.json"])
+
+    def test_failed_rollback_keeps_recovery_file(self):
+        original = (self.folder / "manifest.json").read_bytes()
+        replace = os.replace
+        calls = 0
+
+        def fail_publish_and_rollback(source, destination):
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise PermissionError("locked")
+            replace(source, destination)
+
+        with patch("mod_studio.os.replace", side_effect=fail_publish_and_rollback):
+            with self.assertRaisesRegex(mod_pack.PackError, "rollback needs recovery"):
+                self.project.save(self.project.original["manifest.json"] + "\n", "-- new source")
+        recovery = [p for p in self.folder.iterdir() if p.name not in ("manifest.json", "main.lua")]
+        self.assertEqual(len(recovery), 1)
+        self.assertEqual(recovery[0].read_bytes(), original)
+        with self.assertRaisesRegex(mod_pack.PackError, "outside the editor"):
+            self.project.check_current()
 
     def test_invalid_project_and_inside_export_are_rejected(self):
         self.project.save("{}", self.project.original["main.lua"])
