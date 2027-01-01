@@ -1234,7 +1234,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             sensitive=self.has_graphics_mod,
         )
         self.camera_shake_pct_row.set_selected(self.camera_shake_choices.index(100))
-        self.camera_shake_pct_row.connect("notify::selected", lambda *_: self._on_gameplay_changed())
+        self.camera_shake_pct_row.connect("notify::selected", lambda *_: self._save_gameplay())
         group.add(self.camera_shake_pct_row)
         for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
                               ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):

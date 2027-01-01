@@ -1361,15 +1361,11 @@ public enum GameLauncher {
         }
         var env = ProcessInfo.processInfo.environment
         if let shared = env["BT_SHARED_BRAIN"] {
-            if let existing = env["PSY_TWEAKS"],
-               let token = existing.split(separator: ",").first(where: { $0.hasPrefix("camera_shake_") }) {
-                let pct = token.dropFirst("camera_shake_".count)
-                if let n = Int(pct), (0...100).contains(n) { env["BT_CAMERA_SHAKE"] = String(n) }
-            }
             env["BRAIN_TUMBLER_MULTIPLAYER"] = "asleep"
             env["PSY_TWEAKS"] = shared
         }
         if plSettings.found {
+            if let shake = plSettings.cameraShake { env["BT_CAMERA_SHAKE"] = String(shake) }
             env["BRAIN_TUMBLER_UNINVERT_CAMERA"] = plSettings.uninvertCamera ? "1" : "0"
             env["BRAIN_TUMBLER_DISABLE_SMART_CAMERA"] = plSettings.disableSmartCamera ? "1" : "0"
             if plSettings.macosDisableRetinaHiDPI {
@@ -1806,6 +1802,8 @@ public struct BrainTumblerSettings: Sendable {
     public let sdlControllerConfig: String
     /// The same swap for Recomp, which knows the controllers itself
     public var swapsFaceButtons = false
+    /// This player's own camera shake percent (0 to 100) saved in Brain Tumbler. The shared host list replaces PSY_TWEAKS in multiplayer, so it travels as BT_CAMERA_SHAKE.
+    public var cameraShake: Int? = nil
 }
 
 public enum BrainTumblerBridge {
@@ -1844,7 +1842,11 @@ public enum BrainTumblerBridge {
             graphicsEnv: gfxEnv,
             graphicsDylibPath: gfxDylib,
             sdlControllerConfig: json["sdl_controller_config"] as? String ?? "",
-            swapsFaceButtons: ((json["controls"] as? [String: Any])?["controller_swap_abxy"] as? Bool) ?? false
+            swapsFaceButtons: ((json["controls"] as? [String: Any])?["controller_swap_abxy"] as? Bool) ?? false,
+            cameraShake: {
+                guard let n = (json["gameplay"] as? [String: Any])?["camera_shake"] as? Int, (0...100).contains(n) else { return nil }
+                return n
+            }()
         )
     }
 

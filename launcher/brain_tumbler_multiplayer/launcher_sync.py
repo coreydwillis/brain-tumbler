@@ -42,6 +42,9 @@ class BrainTumblerSettings:
     sdl_controller_config: str = ""
     # The same swap for Recomp, which knows the controllers itself
     swap_abxy: bool = False
+    # This player's own camera shake percent from Brain Tumbler (0 to 100), or -1 when not saved.
+    # The shared host tweak list replaces PSY_TWEAKS in multiplayer, so this travels as BT_CAMERA_SHAKE.
+    camera_shake: int = -1
 
     # Whether Brain Tumbler starts Recomp, and the Windows copy or GOG installer it was built from
     engine_mode: str = "native"
@@ -125,6 +128,9 @@ def load_brain_tumbler_settings(
         if os.environ.get("BT_SHARED_BRAIN"):
             gfx_env["PSY_TWEAKS"] = os.environ["BT_SHARED_BRAIN"]
         gfx_lib = find_inherited_linux_graphics_so() if gfx_env else None
+        gameplay = data.get("gameplay")
+        shake = gameplay.get("camera_shake") if isinstance(gameplay, dict) else None
+        local_shake = shake if isinstance(shake, int) and not isinstance(shake, bool) and 0 <= shake <= 100 else -1
         return BrainTumblerSettings(
             found=True,
             source_path=path,
@@ -143,6 +149,7 @@ def load_brain_tumbler_settings(
             swap_abxy=isinstance(controls, dict) and controls.get("controller_swap_abxy") is True,
             engine_mode=str(data.get("engine_mode", "") or "native").strip(),
             recomp_source=str(data.get("recomp_source", "") or "").strip(),
+            camera_shake=local_shake,
         )
     return BrainTumblerSettings(found=False)
 
