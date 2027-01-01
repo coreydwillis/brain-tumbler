@@ -1,7 +1,7 @@
 # Museum TV clip preparation
 
 The clip tool prepares authorized video for the Museum TV texture work.
-It records the YouTube source URL and time range in a local manifest.
+It records the time range in a local manifest, with the YouTube URL when supplied.
 Supply `--source` to work entirely offline. To download a video-only section
 with yt-dlp, explicitly pass `--confirm-download-permission` after obtaining
 the necessary permission from YouTube and the rights holder. No media is uploaded.
@@ -15,7 +15,7 @@ python scripts/museum_clip.py --url "https://youtu.be/abcdefghijk" \
   --output "/path/outside/repository/museum-clip"
 ```
 
-For an authorized local file, including optional audio, use
+For an authorized local file, the YouTube URL is optional. To also export audio, use
 
 ```sh
 python scripts/museum_clip.py --url "https://youtu.be/abcdefghijk" \
@@ -68,7 +68,21 @@ python scripts/museum_texture_pack.py --pack "/local/game/CALI.ppf" \
   --target-texture "textures/leveltextures/ca_campgrounds/ca_tv_cowboy_00.dds"
 ~~~
 
-For a day and night lodge prototype, use the same record in both packs.
+To prepare the clip and matching day and night packs in one command, give the
+tool the exact texture name from the inspector and both source packs.
+
+~~~text
+python scripts/museum_clip.py --source "/local/video.mp4" --start 00:12 --stop 00:17 \
+  --lodge-packs "/local/game/CALI.ppf" "/local/game/CALI_NIGHT.ppf" \
+  --texture-record "textures/leveltextures/ca_campgrounds/ca_tv_cowboy_00.dds" \
+  --channel-id lodge-test --output "/local/test-clip"
+~~~
+
+This selects DDS frames by default and writes both copies under `lodge-packs/`
+in the clip output. If conversion or either pack copy fails, the tool leaves
+no finished clip directory. The original packs remain untouched.
+
+If the clip is already prepared, use the same record in both packs.
 The texture name must exist in each source pack. The tool creates a new
 directory containing `CALI.ppf` and `CALI_NIGHT.ppf`.
 

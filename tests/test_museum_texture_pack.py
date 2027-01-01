@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 import struct
 import tempfile
@@ -77,6 +78,47 @@ class MuseumTexturePackTests(unittest.TestCase):
             self.assertEqual((output / "CALI_NIGHT.ppf").read_bytes(), level_pack([new], languages=False))
             self.assertEqual(day.read_bytes(), level_pack([old]))
             self.assertEqual(night.read_bytes(), level_pack([old], languages=False))
+
+    def test_clip_command_builds_both_pack_copies_and_rolls_back_on_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            original = level_pack([self.record(root)])
+            day, night, video, output = (root / name for name in ("day.ppf", "night.ppf", "clip.mp4", "out"))
+            day.write_bytes(original)
+            night.write_bytes(original)
+            video.touch()
+
+            def convert(command):
+                if command[0] == "ffprobe":
+                    return '{"format":{"duration":"1"},"streams":[{"codec_type":"video"}]}'
+                Path(command[-1]).write_bytes(bytes(range(32)))
+                return ""
+
+            args = ["museum_clip.py", "--source", str(video), "--start", "0", "--stop", "1",
+                    "--width", "2", "--height", "2", "--fps", "2", "--output", str(output),
+                    "--lodge-packs", str(day), str(night), "--texture-record", NAME]
+            with patch.object(clip.sys, "argv", args), patch.object(clip, "run_checked", side_effect=convert):
+                self.assertEqual(clip.main(), 0)
+            record = (output / "animation.texture-record").read_bytes()
+            manifest = json.loads((output / "clip.json").read_text(encoding="utf-8"))
+            self.assertNotIn("source_url", manifest)
+            for filename in manifest["lodge_packs"]:
+                self.assertEqual((output / filename).read_bytes(), level_pack([record]))
+            self.assertEqual(len(manifest["lodge_packs"]), 2)
+            self.assertEqual(day.read_bytes(), original)
+            self.assertEqual(night.read_bytes(), original)
+
+            broken_night = level_pack([])
+            night.write_bytes(broken_night)
+            failed_output = root / "failed"
+            with patch.object(clip, "run_checked", side_effect=convert):
+                with self.assertRaisesRegex(ValueError, "does not exist in the source pack"):
+                    clip.prepare(video, None, "0", "1", failed_output, width=2, height=2, fps=2,
+                                 frame_format="dds", texture_record=NAME, lodge_packs=(day, night))
+            self.assertFalse(failed_output.exists())
+            self.assertEqual(day.read_bytes(), original)
+            self.assertEqual(night.read_bytes(), broken_night)
+            self.assertEqual(list(root.glob(".museum-clip-*")), [])
 
     def test_retarget_reuses_frames_for_an_existing_channel(self):
         with tempfile.TemporaryDirectory() as temp:

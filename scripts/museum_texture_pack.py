@@ -8,9 +8,9 @@ import shutil
 import struct
 
 if __package__:
-    from .museum_clip import MAX_RECORD, ROOT, texture_name
+    from .museum_clip import MAX_RECORD, local_output, texture_name
 else:
-    from museum_clip import MAX_RECORD, ROOT, texture_name
+    from museum_clip import MAX_RECORD, local_output, texture_name
 
 GAME_TEXTURE = struct.pack("<5IfiiiI", 1, 1, 0, 1, 1, -1.0, -1, -1, 0, 0x30000)
 
@@ -121,15 +121,6 @@ def copy_pack(source, record, output, target_texture=None):
     with Path(record).open("rb") as stream:
         data = stream.read(MAX_RECORD + 1)
     return copy_pack_data(source, retarget_record(data, target_texture), output)
-
-
-def local_output(output):
-    output = Path(output).resolve()
-    if output == ROOT or ROOT in output.parents or any((parent / ".git").exists() for parent in output.parents):
-        raise ValueError("output must be outside the repository")
-    if output.exists():
-        raise ValueError("output already exists")
-    return output
 
 
 def copy_pack_data(source, data, output):
