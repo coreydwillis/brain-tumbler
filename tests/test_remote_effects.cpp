@@ -44,7 +44,7 @@ const char* const kGame = R"(
     function floor(x) return x // 1 end
     function strfind(s, what, from, plain) return s:find(what, from, plain and true) end
     strlower, strsub, sin, cos = string.lower, string.sub, math.sin, math.cos
-    LoadAnim = function() return 1 end
+    function LoadAnim(entity, animation) entity.animation = animation return 1 end
     function call(f, args) return pcall(f, table.unpack(args)) end -- Lua 4.0 has this instead of pcall
     local clock, frame_time, runs = 100, 1 / 60, 3
     function GetGameTimeSecs() return clock end
@@ -665,6 +665,29 @@ void test_emote_duration_units() {
     )");
 }
 
+void test_remote_melee_combo_arms() {
+    run(R"(
+        local cases = {
+            {"Melee/Chop1.jan#1", 1024, "arm_chop1.jan"},
+            {"Melee/Chop2.jan#2", 1024, "arm_chop2.jan"},
+            {"Melee/Crane.jan#3", 1024, "arm_crane.jan"},
+            {"Melee/Jab2.jan#4", 1024, "arm_chop2.jan"},
+            {"Melee/Uppercut.jan#5", 1024, "arm_crane.jan"},
+            {"other_attack.jan#6", 1024, "arm_chop1.jan"},
+            {"Melee/PalmBomb_Start.jan#7", 3072, "arm_palmbomb_start.jan"},
+        }
+        for _, move in ipairs(cases) do
+            frame({p1 = {move[1], move[2]}})
+            local arm = __psycoop_fx_fist.p1
+            assert(arm.on == 1 and arm.animation == "anims/dartnew/meleearms/" .. move[3],
+                   "wrong arm animation for " .. move[1] .. ": " .. tostring(arm.animation))
+        end
+        local arm = __psycoop_fx_fist.p1
+        __psycoop_cleanup_actor_fx("p1")
+        assert(dead[arm] and not __psycoop_fx_fist.p1)
+    )");
+}
+
 void test_invisibility_cleanup() {
     run(R"(
         play({p1 = {"anims/dartnew/standstill.jan", 8}}, 0.1)
@@ -688,6 +711,7 @@ void test_invisibility_cleanup() {
 
 int main() {
     test_invisibility_cleanup();
+    test_remote_melee_combo_arms();
     test_each_move();
     test_moves_in_a_row();
     test_no_rings_stay();

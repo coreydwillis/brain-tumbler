@@ -5553,12 +5553,13 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
             fist_loop = 1
         elseif strfind(a, "palmbomb", 1, 1) or (hb and hb(f, 2048) == 1) then
             fist_anim = "anims/dartnew/meleearms/arm_palmbomb_end.jan"
-        elseif strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) or (hb and hb(f, 1024) == 1) then
-            fist_anim = "anims/dartnew/meleearms/arm_chop1.jan"
         elseif strfind(a, "chop2", 1, 1) or strfind(a, "jab2", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_chop2.jan"
         elseif strfind(a, "crane", 1, 1) or strfind(a, "chop3", 1, 1) or strfind(a, "uppercut", 1, 1) or strfind(a, "slam", 1, 1) then
             fist_anim = "anims/dartnew/meleearms/arm_crane.jan"
+        -- The generic melee bit accompanies every combo stage. Use it only as a fallback.
+        elseif strfind(a, "chop1", 1, 1) or strfind(a, "jab1", 1, 1) or strfind(a, "punch", 1, 1) or strfind(a, "swipe", 1, 1) or (hb and hb(f, 1024) == 1) then
+            fist_anim = "anims/dartnew/meleearms/arm_chop1.jan"
         end
         if fist_anim then
             local fist = __psycoop_fx_fist[key]
@@ -7910,7 +7911,7 @@ R"lua(            while idx <= __psycoop_koth_cand_n and chosen_n < 24 do
             __psycoop_burst_fx('Global.Effects.FireStartExplodeFX', x + fxv * 155, y + 65, z + fzv * 155, ry, key)
         end
         local hurt = hb(f, 8192) == 1 or strfind(a, "damage", 1, 1) or strfind(a, "flinch", 1, 1)
-        -- Double jump. The rings that follow a rolling ball are left out: they stayed behind under other players.
+        -- Double-jump rings play once. The rolling rings above follow the player.
         local djump = hb(f, 512) == 1 or strfind(a, "doublejump", 1, 1) or strfind(a, "bubblejump", 1, 1)
         if __psycoop_fx_starts(key, "djump", djump and not bubble_slam, seq) == 1 then
             __psycoop_burst_fx('Global.Effects.PsiBallRingsBounceFX', x, y + 20, z, ry, key)
