@@ -201,7 +201,7 @@ struct ModPacksSections: View {
                 )) {
                     VStack(alignment: .leading) {
                         Text(pack.name)
-                        Text([pack.version, pack.author].filter { !$0.isEmpty }.joined(separator: " Â· "))
+                        Text([pack.version, pack.author].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
                         if !pack.requires.isEmpty { Text("Requires: " + pack.requires).font(.caption) }
                         if !pack.incompatible.isEmpty { Text("Conflicts: " + pack.incompatible).font(.caption) }
