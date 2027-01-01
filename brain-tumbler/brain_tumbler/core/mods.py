@@ -29,6 +29,15 @@ def _plain(path: Path, directory: bool = False) -> bool:
     return stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
 
 
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate manifest key")
+        result[key] = value
+    return result
+
+
 def installed_packs(root: Path) -> list[ModPack]:
     if not _plain(root, directory=True):
         return []
@@ -44,8 +53,11 @@ def installed_packs(root: Path) -> list[ModPack]:
                 data = stream.read(65537)
             if len(data) > 65536:
                 continue
-            info = json.loads(data.decode("utf-8"))
+            info = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object)
             if not isinstance(info, dict) or type(info.get("formatVersion")) is not int or info["formatVersion"] != 1:
+                continue
+            if info.keys() - {"formatVersion", "id", "name", "version", "author", "description",
+                              "requires", "incompatible", "clientRequired"}:
                 continue
             if info.get("id") != folder.name:
                 continue
@@ -53,6 +65,9 @@ def installed_packs(root: Path) -> list[ModPack]:
             if (not all(isinstance(s, str) for s in (name, version, author))
                     or len(name) > 128 or len(version) > 128 or len(author) > 1024
                     or not name.strip() or not version.strip()):
+                continue
+            description = info.get("description", "")
+            if not isinstance(description, str) or len(description) > 1024:
                 continue
             active = _plain(folder / "main.lua")
             disabled = _plain(folder / "main.lua.disabled")

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace BrainTumbler
@@ -44,6 +45,10 @@ namespace BrainTumbler
         static bool IntegerVersion(string json)
         {
             int depth = 0, versions = 0;
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var allowed = new HashSet<string>(StringComparer.Ordinal) {
+                "formatVersion", "id", "name", "version", "author", "description",
+                "requires", "incompatible", "clientRequired" };
             for (int i = 0; i < json.Length; i++)
             {
                 char c = json[i];
@@ -61,6 +66,7 @@ namespace BrainTumbler
                 while (next < json.Length && char.IsWhiteSpace(json[next])) next++;
                 if (depth != 1 || next >= json.Length || json[next] != ':') continue;
                 var key = MiniJson.Parse(json.Substring(start, end - start)) as string;
+                if (key == null || !allowed.Contains(key) || !keys.Add(key)) return false;
                 if (key != "formatVersion") continue;
                 versions++;
                 next++;
@@ -85,7 +91,7 @@ namespace BrainTumbler
                 try
                 {
                     if (new FileInfo(manifest).Length > 65536) continue;
-                    string json = File.ReadAllText(manifest);
+                    string json = new UTF8Encoding(false, true).GetString(File.ReadAllBytes(manifest));
                     var data = MiniJson.Parse(json) as IDictionary<string, object>;
                     object format;
                     if (data == null || !IntegerVersion(json) || !data.TryGetValue("formatVersion", out format) ||
@@ -94,14 +100,17 @@ namespace BrainTumbler
                     if (data.TryGetValue("author", out authorValue) && !(authorValue is string)) continue;
                     string name = Text(data, "name"), version = Text(data, "version"), author = Text(data, "author") ?? "";
                     string requires = Text(data, "requires") ?? "", incompatible = Text(data, "incompatible") ?? "";
+                    string description = Text(data, "description") ?? "";
                     object value;
                     bool clientRequired = false;
-                    if (data.TryGetValue("requires", out value) && !(value is string) ||
+                    if (data.TryGetValue("description", out value) && !(value is string) ||
+                        data.TryGetValue("requires", out value) && !(value is string) ||
                         data.TryGetValue("incompatible", out value) && !(value is string) ||
                         data.TryGetValue("clientRequired", out value) && !(value is bool)) continue;
                     if (data.TryGetValue("clientRequired", out value)) clientRequired = (bool)value;
                     if (string.IsNullOrWhiteSpace(name) || name.Length > 128 || string.IsNullOrWhiteSpace(version) ||
-                        version.Length > 128 || author.Length > 1024 || requires.Length > 1024 || incompatible.Length > 1024) continue;
+                        version.Length > 128 || author.Length > 1024 || description.Length > 1024 ||
+                        requires.Length > 1024 || incompatible.Length > 1024) continue;
                     bool active = Plain(Path.Combine(folder, "main.lua"), false);
                     bool disabled = Plain(Path.Combine(folder, "main.lua.disabled"), false);
                     if (active != disabled)
@@ -111,6 +120,7 @@ namespace BrainTumbler
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
                 catch (FormatException) { }
+                catch (DecoderFallbackException) { }
             }
             return packs;
         }

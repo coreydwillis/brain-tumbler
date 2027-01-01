@@ -25,6 +25,10 @@ def fixture(root):
         ("null-client", "main.lua", {"clientRequired": None}),
         ("decimal-version", "main.lua", {"formatVersion": 1.0}),
         ("exponent-version", "main.lua", {}),
+        ("duplicate-name", "main.lua", {}),
+        ("invalid-utf8", "main.lua", {}),
+        ("unknown-field", "main.lua", {"extra": "unexpected"}),
+        ("null-description", "main.lua", {"description": None}),
         ("bad-id", "main.lua", {"id": "../bad-id"}),
         ("both", "main.lua", {}),
     ):
@@ -35,7 +39,12 @@ def fixture(root):
         data = json.dumps(manifest)
         if name == "exponent-version":
             data = data.replace('"formatVersion": 1', '"formatVersion": 1e0')
-        (folder / "manifest.json").write_text(data, encoding="utf-8")
+        if name == "duplicate-name":
+            data = data.replace('"name":', '"name": "old", "name":')
+        if name == "invalid-utf8":
+            (folder / "manifest.json").write_bytes(data.encode().replace(b"Author", b"Auth\xffr"))
+        else:
+            (folder / "manifest.json").write_text(data, encoding="utf-8")
         (folder / entry).write_text("-- test", encoding="utf-8")
         if name == "both":
             (folder / "main.lua.disabled").write_text("-- test", encoding="utf-8")

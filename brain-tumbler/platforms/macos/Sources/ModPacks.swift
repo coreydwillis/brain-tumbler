@@ -20,12 +20,13 @@ enum ModPacks {
         let name: String
         let version: String
         let author: String?
+        let description: String?
         let requires: String?
         let incompatible: String?
         let clientRequired: Bool?
 
         private enum CodingKeys: String, CodingKey {
-            case formatVersion, id, name, version, author, requires, incompatible, clientRequired
+            case formatVersion, id, name, version, author, description, requires, incompatible, clientRequired
         }
 
         init(from decoder: Decoder) throws {
@@ -39,6 +40,7 @@ enum ModPacks {
             name = try fields.decode(String.self, forKey: .name)
             version = try fields.decode(String.self, forKey: .version)
             author = try optional(String.self, .author)
+            description = try optional(String.self, .description)
             requires = try optional(String.self, .requires)
             incompatible = try optional(String.self, .incompatible)
             clientRequired = try optional(Bool.self, .clientRequired)
@@ -50,6 +52,9 @@ enum ModPacks {
     private static func integerVersion(_ data: Data) -> Bool {
         let bytes = Array(data)
         var i = 0, depth = 0, versions = 0
+        var keys = Set<String>()
+        let allowed: Set<String> = ["formatVersion", "id", "name", "version", "author", "description",
+                                    "requires", "incompatible", "clientRequired"]
         func whitespace(_ b: UInt8) -> Bool { b == 32 || b == 9 || b == 10 || b == 13 }
         while i < bytes.count {
             let b = bytes[i]
@@ -66,9 +71,10 @@ enum ModPacks {
             i += 1
             var next = i
             while next < bytes.count && whitespace(bytes[next]) { next += 1 }
-            guard depth == 1, next < bytes.count, bytes[next] == 58,
-                  let key = try? JSONDecoder().decode(String.self, from: Data(bytes[start..<i])),
-                  key == "formatVersion" else { continue }
+            guard depth == 1, next < bytes.count, bytes[next] == 58 else { continue }
+            guard let key = try? JSONDecoder().decode(String.self, from: Data(bytes[start..<i])),
+                  allowed.contains(key), keys.insert(key).inserted else { return false }
+            guard key == "formatVersion" else { continue }
             versions += 1
             next += 1
             while next < bytes.count && whitespace(bytes[next]) { next += 1 }
@@ -114,6 +120,7 @@ enum ModPacks {
                   !manifest.version.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   manifest.name.count <= 128, manifest.version.count <= 128,
                   (manifest.author ?? "").count <= 1024,
+                  (manifest.description ?? "").count <= 1024,
                   (manifest.requires ?? "").count <= 1024, (manifest.incompatible ?? "").count <= 1024 else { continue }
             let active = plain(folder.appendingPathComponent("main.lua"))
             let disabled = plain(folder.appendingPathComponent("main.lua.disabled"))
