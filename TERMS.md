@@ -6,7 +6,7 @@ These terms cover Brain Tumbler (the launcher and its multiplayer mod), its Disc
 
 ## What Brain Tumbler Is
 
-Brain Tumbler is a free, unofficial fan project that sets up the original *Psychonauts* (2005) for modern computers and adds online play. It isn't made, endorsed or supported by Double Fine Productions, Xbox Game Studios or Discord. It includes no game files, so you need your own legal copy of the game.
+Brain Tumbler is a free, unofficial fan project that sets up the original *Psychonauts* (2005) for modern computers and adds online play. It isn't made, endorsed or supported by Double Fine Productions or Discord. It includes no game files, so you need your own legal copy of the game.
 
 ## Playing Online
 

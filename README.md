@@ -185,4 +185,4 @@ See [CREDITS.md](CREDITS.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md
 
 Brain Tumbler is released under the [MIT License](LICENSE).
 
-*Psychonauts* and all related characters, names, and assets are the property of Double Fine Productions / Xbox Game Studios. This is an unofficial fan project, is not affiliated with them, and contains no copyrighted game files.
+*Psychonauts* and all related characters, names, and assets are the property of Double Fine Productions. This is an unofficial fan project, is not affiliated with Double Fine Productions, and contains no copyrighted game files.
