@@ -3438,7 +3438,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         }
         if (track < 0 || track > static_cast<int>(kRadioTracks.size())) {
-            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off> | queue <number|list|clear>");
+            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off> | queue <number|list|clear|remove position>");
             return true;
         }
         table.set("hostRadio", next_radio_state(state, track));
