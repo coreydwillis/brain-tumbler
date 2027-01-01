@@ -1086,6 +1086,8 @@ def launch_recomp(game_dir: Path, cfg: LauncherConfig) -> subprocess.Popen:
         apply_inherited_profile_fixes(settings, data_dir=saves)
         env.update(settings.graphics_env or {})
     env["PSY_CTRL_SWAP_ABXY"] = "1" if settings.swap_abxy else "0"
+    if settings.found and settings.camera_shake >= 0:
+        env["BT_CAMERA_SHAKE"] = str(settings.camera_shake)
     # Where Brain Tumbler saves them (display_settings_path in its settings.py)
     display = Path(os.environ.get("PSYCHONAUTS_INI_PATH")
                    or Path.home() / ".local" / "share" / "Psychonauts" / "DisplaySettings.ini")
@@ -1215,6 +1217,8 @@ def launch_psychonauts(game_dir: Path, cfg: LauncherConfig, headless: bool = Fal
         *[f"{k}={v}" for k, v in inherited_env.items()],
         *multiplayer_settings(cfg),
     ]
+    if pl_settings.found and pl_settings.camera_shake >= 0:
+        launch_settings.append(f"BT_CAMERA_SHAKE={pl_settings.camera_shake}")
     if is_steam_install:
         launch_settings.extend([f"SteamAppId={STEAM_APP_ID}", f"SteamGameId={STEAM_APP_ID}"])
     if os.environ.get("BT_SHARED_BRAIN"):

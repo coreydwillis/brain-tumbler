@@ -86,8 +86,23 @@ class TestGameplay(unittest.TestCase):
         self.assertEqual(ModernizationFixes.from_dict(fixes.to_dict()), fixes)
 
     def test_bad_values_fall_back_to_defaults(self) -> None:
-        self.assertEqual(GameplaySettings.from_dict({"damage_taken": "double", "gravity": 51, "player_size": [55]}), GameplaySettings())
+        self.assertEqual(GameplaySettings.from_dict({"damage_taken": "double", "camera_shake": 37, "gravity": 51, "player_size": [55]}), GameplaySettings())
         self.assertEqual(GameplaySettings.from_dict(["nope"]), GameplaySettings())
+
+    def test_camera_shake_intensity(self) -> None:
+        settings = GameplaySettings(camera_shake=50)
+        self.assertEqual(GameplaySettings.from_dict(settings.to_dict()).camera_shake, 50)
+        self.assertIn("camera_shake_50", build_tweak_list(settings, ModernizationFixes()).split(","))
+        self.assertNotIn("camera_shake_100", build_tweak_list(GameplaySettings(), ModernizationFixes()).split(","))
+        self.assertEqual(GameplaySettings.from_dict({"camera_shake": False}).camera_shake, 100)
+        win = (ROOT / "platforms/windows/launcher/LauncherCore.cs").read_text(encoding="utf-8")
+        self.assertIn('if (CameraShake != 100) on.Add("camera_shake_" + CameraShake);', win)
+        self.assertIn('{ "camera_shake", gameplay.CameraShake }', win)
+        self.assertIn('gameplay.CameraShake = GameplayData.Percent(g, "camera_shake", GameplayData.CameraShakeChoices);', win)
+        mac = (ROOT / "platforms/macos/Sources/BrainTumblerApp.swift").read_text(encoding="utf-8")
+        self.assertIn('("camera_shake_\\(camera_shake)", camera_shake != 100),', mac)
+        self.assertIn('"camera_shake": gameplay.camera_shake,', mac)
+        self.assertIn('if let v = g["camera_shake"] as? Int, [0, 25, 50, 75, 100].contains(v) { gameplay.camera_shake = v }', mac)
 
     def test_the_game_script_knows_every_name(self) -> None:
         script = (ROOT.parent / "shared/tweaks/tweaks.lua").read_text(encoding="utf-8")
