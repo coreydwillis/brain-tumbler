@@ -3276,6 +3276,7 @@ if __psycoop_helpers_loaded == 1 then return end
     __psycoop_fx_beam_ticks = {}
     __psycoop_fx_beam_seq = {}
     __psycoop_fx_invis = {}
+    __psycoop_fx_invis_actor = {}
     __psycoop_fx_aura_ticks = {}
     __psycoop_npc_tracked = {}
     __psycoop_npc_last_host = {}
@@ -5159,6 +5160,32 @@ R"lua(            return 1
         if strfind(a, "loop", 1, 1) or strfind(a, "cycle", 1, 1) or strfind(a, "idle", 1, 1) then return 0 end
         return __psycoop_is_action_anim(animName)
     end
+    function __psycoop_clear_invisibility(key)
+        local actor = __psycoop_fx_invis_actor[key]
+        if actor and SetEntityAlpha and (not IsDead or IsDead(actor) ~= 1) then SetEntityAlpha(actor, 1.0) end
+        __psycoop_fx_invis_actor[key] = nil
+        __psycoop_fx_invis[key] = nil
+    end
+
+    function __psycoop_set_invisibility(key, actor, want_invis, x, y, z, ry)
+        local previous_actor = __psycoop_fx_invis_actor[key]
+        if previous_actor and previous_actor ~= actor then
+            if SetEntityAlpha and (not IsDead or IsDead(previous_actor) ~= 1) then SetEntityAlpha(previous_actor, 1.0) end
+            __psycoop_fx_invis_actor[key] = nil
+            __psycoop_fx_invis[key] = nil
+        end
+        if (__psycoop_fx_invis[key] or 0) ~= want_invis then
+            __psycoop_fx_invis[key] = want_invis
+            if SetEntityAlpha then
+                if want_invis == 1 then SetEntityAlpha(actor, 0.25) else SetEntityAlpha(actor, 1.0) end
+            end
+            if want_invis == 1 then __psycoop_fx_invis_actor[key] = actor
+            else __psycoop_fx_invis_actor[key] = nil end
+            if __psycoop_burst_fx then
+                __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry, key)
+            end
+        end
+    end
 )lua";
 
 constexpr const char* kSharedLuaHelperChunk1b = R"lua(
@@ -5409,6 +5436,7 @@ constexpr const char* kSharedLuaHelperChunk1b = R"lua(
     end
 
     function __psycoop_cleanup_actor_fx(key)
+        __psycoop_clear_invisibility(key)
         if __psycoop_fx_fist[key] then
             __psycoop_safe_kill(__psycoop_fx_fist[key])
             __psycoop_fx_fist[key] = nil
@@ -5581,15 +5609,7 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
         -- 4. Invisibility transparency + Pyrokinesis / Confusion / TK / Clairvoyance / PSI Blast casting auras
         local want_invis = 0
         if strfind(a, "invisibility", 1, 1) or strfind(a, "invis", 1, 1) or (hb and hb(f, 8) == 1) then want_invis = 1 end
-        if (__psycoop_fx_invis[key] or 0) ~= want_invis then
-            __psycoop_fx_invis[key] = want_invis
-            if SetEntityAlpha then
-                if want_invis == 1 then SetEntityAlpha(actor, 0.25) else SetEntityAlpha(actor, 1.0) end
-            end
-            if __psycoop_burst_fx then
-                __psycoop_burst_fx('Global.Effects.invisibilityShockwaveFX', x, y + 70, z, ry, key)
-            end
-        end
+        __psycoop_set_invisibility(key, actor, want_invis, x, y, z, ry)
         if isSeeker == 0 and not frozen and SetEntityAuraColor then
             if strfind(a, "firestart", 1, 1) or strfind(a, "pyro", 1, 1) or (hb and hb(f, 2) == 1) then
                 if EnableAuras then EnableAuras(1) end
@@ -6459,6 +6479,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_fx_beam_ticks = {}
             __psycoop_fx_beam_seq = {}
             __psycoop_fx_invis = {}
+            __psycoop_fx_invis_actor = {}
             __psycoop_fx_aura_ticks = {}
             __psycoop_fx_duster = {}
             __psycoop_fx_duster_ticks = {}
