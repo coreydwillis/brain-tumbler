@@ -46,6 +46,7 @@ namespace BrainTumbler
     sealed class GameplayData
     {
         // Percentages of the original game. The choices are the same in multiplayer (shared/tweaks/options.json).
+        public static readonly int[] CameraShakeChoices = { 0, 25, 50, 75, 100 };
         public static readonly int[] DamageTakenChoices = { 0, 50, 100, 150, 200, 300, 400 };
         public static readonly int[] EnemyHealthChoices = { 50, 100, 150, 200, 300, 500 };
         public static readonly int[] EnemySpeedChoices = { 75, 100, 125, 150, 200 };
@@ -67,6 +68,7 @@ namespace BrainTumbler
         public int PlayerSpeed = 100;
         public int PlayerSize = 100;
         public int DamageTaken = 100;
+        public int CameraShake = 100;
         public bool DisableCameraShake = false;
         public bool RegenerateHealth = false;
         public bool UnlimitedLives = false;
@@ -94,6 +96,7 @@ namespace BrainTumbler
             if (Gravity != 100) on.Add("gravity_" + Gravity);
             if (PlayerSpeed != 100) on.Add("player_speed_" + PlayerSpeed);
             if (PlayerSize != 100) on.Add("player_size_" + PlayerSize);
+            if (CameraShake != 100) on.Add("camera_shake_" + CameraShake);
             if (DisableCameraShake) on.Add("disable_camera_shake");
             if (RegenerateHealth) on.Add("regenerate_health");
             if (UnlimitedLives) on.Add("unlimited_lives");
@@ -1470,6 +1473,7 @@ namespace BrainTumbler
                             gameplay.Gravity = GameplayData.Percent(g, "gravity", GameplayData.GravityChoices);
                             gameplay.PlayerSpeed = GameplayData.Percent(g, "player_speed", GameplayData.PlayerSpeedChoices);
                             gameplay.PlayerSize = GameplayData.Percent(g, "player_size", GameplayData.PlayerSizeChoices);
+                            gameplay.CameraShake = GameplayData.Percent(g, "camera_shake", GameplayData.CameraShakeChoices);
                             gameplay.DisableCameraShake = MiniJson.Bool(g, "disable_camera_shake", gameplay.DisableCameraShake);
                             gameplay.RegenerateHealth = MiniJson.Bool(g, "regenerate_health", gameplay.RegenerateHealth);
                             gameplay.UnlimitedLives = MiniJson.Bool(g, "unlimited_lives", gameplay.UnlimitedLives);
@@ -1643,6 +1647,7 @@ namespace BrainTumbler
                         { "gravity", gameplay.Gravity },
                         { "player_speed", gameplay.PlayerSpeed },
                         { "player_size", gameplay.PlayerSize },
+                        { "camera_shake", gameplay.CameraShake },
                         { "disable_camera_shake", gameplay.DisableCameraShake },
                         { "regenerate_health", gameplay.RegenerateHealth },
                         { "unlimited_lives", gameplay.UnlimitedLives },

@@ -1342,5 +1342,23 @@ class StarterTests(unittest.TestCase):
             self.assertNotIn("BRAIN_TUMBLER_HOST_FILE", os.environ)
 
 
+class CameraShakeSettingsTests(unittest.TestCase):
+    def _load(self, gameplay):
+        from brain_tumbler_multiplayer.launcher_sync import load_brain_tumbler_settings
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text(json.dumps({"fixes": {}, "gameplay": gameplay}), encoding="utf-8")
+            return load_brain_tumbler_settings(explicit_paths=[cfg])
+
+    def test_local_camera_shake_survives_shared_tweaks(self):
+        with mock.patch.dict(os.environ, {"BT_SHARED_BRAIN": "host_list"}):
+            self.assertEqual(self._load({"camera_shake": 25}).camera_shake, 25)
+
+    def test_invalid_camera_shake_is_ignored(self):
+        self.assertEqual(self._load({"camera_shake": 37}).camera_shake, -1)
+        self.assertEqual(self._load({"camera_shake": True}).camera_shake, -1)
+        self.assertEqual(self._load({}).camera_shake, -1)
+
+
 if __name__ == "__main__":
     unittest.main()

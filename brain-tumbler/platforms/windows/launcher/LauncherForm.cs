@@ -87,7 +87,7 @@ namespace BrainTumbler
 
         // Gameplay
         ToggleSwitch tgStandardBrain, tgHostileAnimals, tgProtectAnimals, tgGrantHolidayDinner, tgEnemiesAttack, tgOneHitKo, tgMeatCircus, tgNarrativeCombat, tgDisableCameraShake, tgRegenHealth, tgUnlimitedLives, tgUnlimitedAmmo, tgUnlockPowers, tgUnlockItems;
-        FluentCombo cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
+        FluentCombo cbCameraShake, cbDamageTaken, cbEnemyHealth, cbEnemySpeed, cbGravity, cbPlayerSpeed, cbPlayerSize;
 
         // Fixes
         ToggleSwitch tgFixBugs, tgRazLines, tgBoydItems, tgFredProps, tgCleaverFire, tgStartCamera;
@@ -601,6 +601,8 @@ namespace BrainTumbler
             ToggleSwitch shake;
             y = AddToggleRow(page, y, "Disable Camera Shake", "Shared with Gameplay", out shake);
             MirrorToggle(tgDisableCameraShake, shake);
+            y = AddComboRow(page, y, "Camera Shake Intensity", "Scales camera shake effects when not fully disabled",
+                new[] { "0%", "25%", "50%", "75%", "100%" }, out cbCameraShake);
             ToggleSwitch center, level, vibration;
             y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Shared with Controls", out center);
             MirrorToggle(tgAutoCenter, center);
@@ -1269,6 +1271,7 @@ namespace BrainTumbler
             cbPlayerSpeed.SelectedIndex = Array.IndexOf(GameplayData.PlayerSpeedChoices, st.Gameplay.PlayerSpeed);
             cbPlayerSize.SelectedIndex = Array.IndexOf(GameplayData.PlayerSizeChoices, st.Gameplay.PlayerSize);
             tgDisableCameraShake.Checked = st.Gameplay.DisableCameraShake;
+            cbCameraShake.SelectedIndex = Array.IndexOf(GameplayData.CameraShakeChoices, st.Gameplay.CameraShake);
             tgRegenHealth.Checked = st.Gameplay.RegenerateHealth;
             tgUnlimitedLives.Checked = st.Gameplay.UnlimitedLives;
             tgUnlimitedAmmo.Checked = st.Gameplay.UnlimitedAmmo;
@@ -1339,6 +1342,7 @@ namespace BrainTumbler
                 Gravity = GameplayData.GravityChoices[Math.Max(0, cbGravity.SelectedIndex)],
                 PlayerSpeed = GameplayData.PlayerSpeedChoices[Math.Max(0, cbPlayerSpeed.SelectedIndex)],
                 PlayerSize = GameplayData.PlayerSizeChoices[Math.Max(0, cbPlayerSize.SelectedIndex)],
+                CameraShake = GameplayData.CameraShakeChoices[Math.Max(0, cbCameraShake.SelectedIndex)],
                 DisableCameraShake = tgDisableCameraShake.Checked,
                 RegenerateHealth = tgRegenHealth.Checked,
                 UnlimitedLives = tgUnlimitedLives.Checked,
@@ -1660,6 +1664,7 @@ namespace BrainTumbler
             cbPlayerSpeed.SelectedIndex = Array.IndexOf(GameplayData.PlayerSpeedChoices, 100);
             cbPlayerSize.SelectedIndex = Array.IndexOf(GameplayData.PlayerSizeChoices, 100);
             tgDisableCameraShake.Checked = false;
+            cbCameraShake.SelectedIndex = Array.IndexOf(GameplayData.CameraShakeChoices, 100);
             tgRegenHealth.Checked = false;
             tgUnlimitedLives.Checked = false;
             tgUnlimitedAmmo.Checked = false;
