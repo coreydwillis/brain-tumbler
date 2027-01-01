@@ -2186,6 +2186,8 @@ void test_web_busters(Lobby& lobby) {
     for (int i = 0; i < 60 && GameModeManager::web_spots(host).empty(); ++i) tick();
     REQUIRE(GameModeManager::web_spots(host).size() == 4);
 
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/roundbreak 10"));
+
     const auto finish_and_restart = [&] {
         const auto round = lobby.global("roundNumber");
         for (int i = 0; i < 90 && gm.round_state(host) == RoundState::Active; ++i) tick(1.0f);
