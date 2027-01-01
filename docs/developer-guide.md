@@ -192,7 +192,7 @@ Rolling-ball and shield rings follow the remote player while those moves are act
 
 ## Pausing the Player and Taking Input
 
-Emote voice selections live in `src/mods/emote_tables.h`. Use `scripts/audit_emotes.py --game <local game directory>` to review subtitle matches and bank membership. Keep audit output private. The game still needs listening and animation checks.
+Emote voice selections live in `src/mods/emote_tables.h`. Use `scripts/audit_emotes.py --game <local game directory>` to review subtitle matches and bank membership. Keep audit output private. The game still needs listening and animation checks. Use `--check-lengths` with the same command to compare native timeout overrides with local animation headers.
 
 Chat, menus, the emote wheel and some modes stop the player from moving. `locks_controls()` in the overlay says when. `tick_gamemode_effects` then calls the game's `PausePlayerControls`, which is an on/off flag and not a counter.
 
