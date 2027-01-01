@@ -792,6 +792,38 @@
         ]
       ]
     },
+    "installed mod packs": {
+      "linux": [
+        [
+          "brain_tumbler/ui/window.py",
+          "\"mods\", \"Mods\""
+        ],
+        [
+          "brain_tumbler/ui/mods.py",
+          "set_enabled"
+        ]
+      ],
+      "macos": [
+        [
+          "platforms/macos/Sources/BrainTumblerApp.swift",
+          "case .mods: ModPacksSections()"
+        ],
+        [
+          "platforms/macos/Sources/ModPacks.swift",
+          "setEnabled"
+        ]
+      ],
+      "windows": [
+        [
+          "platforms/windows/launcher/LauncherForm.cs",
+          "AddPage(\"Mods\""
+        ],
+        [
+          "platforms/windows/launcher/ModPacks.cs",
+          "SetEnabled"
+        ]
+      ]
+    },
     "problem report": {
       "linux": [
         [

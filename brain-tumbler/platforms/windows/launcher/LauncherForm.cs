@@ -373,6 +373,7 @@ namespace BrainTumbler
             AddPage("Launch", Theme.GlyphPlay, "launch", BuildLaunchPage());
             AddPage("Hosting", Theme.GlyphPeople, "hosting", BuildHostingPage());
             AddPage("Cut Content", Theme.GlyphFolder, "cut-content", BuildCutContentPage());
+            AddPage("Mods", Theme.GlyphFolder, "mods", BuildModsPage());
             BuildAccessibilityPage(accessibilityPage);
         }
 
@@ -424,6 +425,7 @@ namespace BrainTumbler
             }
             if (idx == HostingPageIndex) ReloadHosting(false);
             if (idx == CutContentPageIndex) ReloadCutLevels();
+            if (idx == ModsPageIndex) ReloadMods();
             LayoutPage(pages[idx]);
         }
 

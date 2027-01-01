@@ -16,6 +16,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
     case launch = "Launch"
     case hosting = "Hosting"
     case cutContent = "Cut Content"
+    case mods = "Mods"
 
     var id: String { rawValue }
 
@@ -29,6 +30,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .launch: return "play.circle"
         case .hosting: return "person.3"
         case .cutContent: return "opticaldisc"
+        case .mods: return "puzzlepiece.extension"
         case .accessibility: return "accessibility"
         }
     }
@@ -44,6 +46,7 @@ enum LauncherTab: String, CaseIterable, Identifiable {
         case .launch: return "7"
         case .hosting: return "8"
         case .cutContent: return "9"
+        case .mods: return "0"
         }
     }
 }
@@ -2742,6 +2745,7 @@ struct ContentView: View {
                     notify: { showToast($0) }
                 )
             case .accessibility: accessibilitySections
+            case .mods: ModPacksSections()
             case .cutContent:
                 CutContentSections(gameDir: playingFolder, changingFiles: $changingCutLevels,
                                    gameRunning: { gameState != nil || GameProcess.isRunning() },
