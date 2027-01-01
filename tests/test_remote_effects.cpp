@@ -646,6 +646,10 @@ void test_invisibility_cleanup() {
         play({p1 = {"anims/dartnew/standstill.jan", 8}}, 0.1)
         local first = actor_of("p1")
         assert(first.alpha == 0.25)
+        __psycoop_sync_actor_fx("p1", first, 0, 0, 0, 0, 0, 0, "standstill", 0, 0)
+        assert(first.alpha == 1 and not __psycoop_fx_invis_actor.p1)
+        __psycoop_sync_actor_fx("p1", first, 0, 0, 0, 0, 0, 0, "standstill", 0, 8)
+        assert(first.alpha == 0.25)
         local replacement = {}
         __psycoop_sync_actor_fx("p1", replacement, 0, 0, 0, 0, 0, 0, "standstill", 0, 8)
         assert(first.alpha == 1 and replacement.alpha == 0.25)
