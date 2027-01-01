@@ -1002,21 +1002,6 @@ namespace BrainTumblerMultiplayer
             }
         }
 
-        static void StageBundledMods(string srcDir, string dstDir)
-        {
-            Directory.CreateDirectory(dstDir);
-            foreach (var file in Directory.GetFiles(srcDir))
-            {
-                var dstFile = Path.Combine(dstDir, Path.GetFileName(file));
-                if (!File.Exists(dstFile))
-                    File.Copy(file, dstFile, false);
-            }
-            foreach (var sub in Directory.GetDirectories(srcDir))
-            {
-                StageBundledMods(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
-            }
-        }
-
         static Dictionary<string, string> BuildInheritedGraphicsEnv(IDictionary<string, object> eg)
         {
             var env = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -1108,18 +1093,9 @@ namespace BrainTumblerMultiplayer
                 throw new InvalidOperationException("dinput8.dll was not found next to BrainTumblerMultiplayer.exe or in the Psychonauts folder.");
             }
 
-            // Stage bundled sample Lua mods recursively into <gameDir>\brain_tumbler_mods without deleting user mods.
-            var srcMods = Path.Combine(AppDir, "mods");
-            var dstMods = Path.Combine(gameDir, "brain_tumbler_mods");
-            if (Directory.Exists(srcMods) &&
-                !string.Equals(Path.GetFullPath(srcMods), Path.GetFullPath(dstMods), StringComparison.OrdinalIgnoreCase))
-            {
-                try
-                {
-                    StageBundledMods(srcMods, dstMods);
-                }
-                catch (Exception) { }
-            }
+            // Explicit mods directories may be isolated Mod Studio test snapshots.
+            try { BundledMods.Stage(AppDir, gameDir, Environment.GetEnvironmentVariable("BRAIN_TUMBLER_MODS_DIR")); }
+            catch (Exception) { }
 
             if (!ValidPublicName(opts.PlayerName, 32) || !ValidPublicName(opts.ServerName, 48))
                 throw new InvalidOperationException("Use visible text without |. Player names allow 32 UTF-8 bytes and lobby names allow 48.");
