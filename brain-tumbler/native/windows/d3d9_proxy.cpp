@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include <xinput.h>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -557,12 +558,17 @@ static void resolve_engine_once() {
 // SmartCamera can be switched off after the engine has accepted a hint. The
 // pending hint is consumed by two chase-camera paths even after that switch.
 static void sync_camera_hints() {
+    static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+    if (busy.test_and_set(std::memory_order_acquire)) return;
+    struct Unlock {
+        std::atomic_flag& flag;
+        ~Unlock() { flag.clear(std::memory_order_release); }
+    } unlock{busy};
     struct State {
         bool scanned = false;
         bool suppressed = false;
         bool auto_suppressed = false;
         std::uint8_t* auto_site = nullptr;
-        std::uint8_t auto_original[3] = {};
         std::optional<psycoop::SmartCameraLocation> smart;
         std::uint8_t* sites[2] = {};
         std::uint8_t original[2][6] = {};
@@ -592,8 +598,8 @@ static void sync_camera_hints() {
             if (rotate) {
                 if (state.auto_site) auto_ambiguous = true;
                 else {
-                    state.auto_site = code + *rotate;
-                    std::memcpy(state.auto_original, state.auto_site, sizeof(state.auto_original));
+                    // The immediate in `and edx, 1` controls bit 0 of m_90c.
+                    state.auto_site = code + *rotate + 32;
                 }
             }
             const auto hits = psycoop::find_camera_hint_reads(code, size, &ambiguous);
@@ -619,13 +625,12 @@ static void sync_camera_hints() {
             const bool suppress = *reinterpret_cast<const std::uint8_t*>(app + state.smart->field_offset) == 0;
             if (suppress != state.auto_suppressed) {
                 DWORD protection;
-                if (VirtualProtect(state.auto_site, 3, PAGE_EXECUTE_READWRITE, &protection)) {
-                    // Return false from testAutoRotateMode while auto-center is off.
-                    constexpr std::uint8_t disabled[] = {0x31, 0xc0, 0xc3};
-                    std::memcpy(state.auto_site, suppress ? disabled : state.auto_original, 3);
-                    FlushInstructionCache(GetCurrentProcess(), state.auto_site, 3);
+                if (VirtualProtect(state.auto_site, 1, PAGE_EXECUTE_READWRITE, &protection)) {
+                    // Change only the immediate byte so readers never see a partial instruction.
+                    InterlockedExchange8(reinterpret_cast<volatile char*>(state.auto_site), suppress ? 0 : 1);
+                    FlushInstructionCache(GetCurrentProcess(), state.auto_site, 1);
                     DWORD ignored;
-                    VirtualProtect(state.auto_site, 3, protection, &ignored);
+                    VirtualProtect(state.auto_site, 1, protection, &ignored);
                     state.auto_suppressed = suppress;
                 }
             }
