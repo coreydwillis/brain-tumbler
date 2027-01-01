@@ -13,7 +13,14 @@ Save preserves the file's line endings and refuses to overwrite changes made
 outside the editor. Validate checks the pack format and runtime restrictions.
 It does not execute Lua or check its syntax. Export writes a new ZIP outside
 the project. Stage installs into a separately chosen test mods directory.
-The editor does not launch the game or change launcher settings.
+Close any running launcher, then choose **Test in Game** and select your
+installed Brain Tumbler launcher (the app bundle on macOS, or the executable
+on Windows or native Linux). Pick a folder to hold the test snapshot. The editor
+opens the launcher with that snapshot as its mods directory. Launch multiplayer
+from the launcher to load the test mod. Each test gets its own snapshot, so
+you can edit the project while a previous test is running. Delete old
+snapshots after closing the game and launcher. Flatpak launch is outside this
+workflow.
 
 Create an editable starter project with either template:
 
