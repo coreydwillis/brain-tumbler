@@ -2234,8 +2234,15 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice(*boyd, 0).cue == "ASBR122BO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*boyd, 6).cue == "ASBR121BO");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*boyd, 7).cue == "ASBR197BO");
+        for (const char* name : {"pigtaildancer", "afrodancer", "conedancer", "tophatdancer"}) {
+            const auto dancer = CharacterRegistry::find_by_short_name(name);
+            PSY_CHECK(dancer && CharacterRegistry::select_emote_voice(*dancer, 2).cue == "MIDD005DN");
+            PSY_CHECK(dancer && CharacterRegistry::select_emote_voice(*dancer, 2).bank == "mivoice");
+        }
         const auto pokeylope = CharacterRegistry::find_by_short_name("pokeylope");
         PSY_CHECK(pokeylope && CharacterRegistry::select_emote_voice(*pokeylope, 3).cue == "ASBH004PL");
+        PSY_CHECK(pokeylope && CharacterRegistry::select_emote_voice(*pokeylope, 2).cue == "ASBH003PL");
+        PSY_CHECK(pokeylope && CharacterRegistry::select_emote_voice(*pokeylope, 2).bank == "asvoice");
         const auto elton = CharacterRegistry::find_by_short_name("elton");
         PSY_CHECK(elton && CharacterRegistry::select_emote_voice(*elton, 6).cue == "CAQT001EF");
         // These voices have no matching spoken line for these slots.
