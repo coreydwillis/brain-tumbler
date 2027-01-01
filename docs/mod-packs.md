@@ -1,7 +1,19 @@
 # Mod pack authoring
 
 The offline mod pack tool validates, exports and installs Lua source packs.
-Launcher import and the graphical Mod Studio remain separate work.
+Launcher import remains separate work. A standalone Mod Studio editor is available with Python and Tk:
+
+~~~text
+python scripts/mod_studio.py
+~~~
+
+Choose New to create a Lua or game mode template, or Open to edit an existing
+project. The Manifest and Lua script tabs edit manifest.json and main.lua.
+Save preserves the file's line endings and refuses to overwrite changes made
+outside the editor. Validate checks the pack format and runtime restrictions.
+It does not execute Lua or check its syntax. Export writes a new ZIP outside
+the project. Stage installs into a separately chosen test mods directory.
+The editor does not launch the game or change launcher settings.
 
 Create an editable starter project with either template:
 
