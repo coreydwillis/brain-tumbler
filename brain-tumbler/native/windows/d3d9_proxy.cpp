@@ -961,6 +961,8 @@ static int __fastcall video_blit(void *self, void *, std::uint32_t texture, int 
     if (g_video_device && SUCCEEDED(g_video_device->GetViewport(&viewport)) &&
         viewport.Width > 0 && viewport.Height > 0 && viewport.Width <= 65535 && viewport.Height <= 65535) {
         const auto r = psyvideo_pillarbox_4x3(static_cast<int>(viewport.Width), static_cast<int>(viewport.Height));
+        // BlitTexture takes pixel positions and fractional sizes. SetShaderTextureBlit
+        // converts positions to clip space using the target dimensions.
         const VideoVec2 offset = {r.x, r.y};
         const VideoVec2 size = {r.w / viewport.Width, r.h / viewport.Height};
         return g_video_blit(self, texture, target, blend, &offset, &size, color, brightness, clip, mesh);
