@@ -76,7 +76,10 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 - Multiplayer skips the profile menu. The Windows and Recomp adapters apply SmartCamera to the field identified by
   the SmartCamera entry in GameApp::RefreshGlobalSettings. The Windows scanner requires a unique matching setting
   reference before writing. Linux applies the native field in its profile sync. Native macOS still needs a verified
-  field location. See #564 for the separate horizontal follow investigation.
+  field location. On native Windows the graphics proxy also suppresses pending chase-camera hints while
+  SmartCamera is off. It requires unique matches for both hint reads and restores them when SmartCamera
+  is enabled. This is a mitigation for #564 that needs an in-game check. Other camera follow paths remain
+  under investigation.
 - Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
 - The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds it, checks it and runs `tests/test_recomp_library.c`, which loads it like Recomp does.
 

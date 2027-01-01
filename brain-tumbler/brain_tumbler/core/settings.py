@@ -657,7 +657,7 @@ def launch_psychonauts(
         env.update(os_env_set)
         env["PSY_FRAME_LIMIT"] = str(active_settings.frame_limit)
         # Only the game process gets the temporary level. Never persist it in the INI.
-        if sync_windows_d3d9_proxy(game_dir, active_gfx, saved_tweaks, require_proxy=bool(cut_level or active_settings.frame_limit or load_ambient_volume() >= 0), frame_limit=active_settings.frame_limit):
+        if sync_windows_d3d9_proxy(game_dir, active_gfx, saved_tweaks, require_proxy=bool(cut_level or active_settings.frame_limit or load_ambient_volume() >= 0 or (active_controls is not None and not active_controls.auto_center_camera)), frame_limit=active_settings.frame_limit):
             env.update(build_graphics_env_vars(active_gfx))
             env["PSY_TWEAKS"] = tweaks
         elif cut_level or active_settings.frame_limit or load_ambient_volume() >= 0:

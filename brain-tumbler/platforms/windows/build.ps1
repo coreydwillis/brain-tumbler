@@ -102,7 +102,7 @@ if ($vsPath) {
 }
 if ($vcvars) {
     Write-Host "== Building psygraphics_d3d9.dll (x86 for Psychonauts.exe)"
-    $cmd = "`"$vcvars`" >nul && cl /nologo /O2 /MT /LD /EHsc `"$proxySrc`" /Fo:`"$objDir\d3d9_proxy.obj`" /Fe:`"$proxyDll`" /link /DEF:`"$proxyDef`" user32.lib kernel32.lib"
+    $cmd = "`"$vcvars`" >nul && cl /nologo /std:c++17 /O2 /MT /LD /EHsc `"$proxySrc`" /Fo:`"$objDir\d3d9_proxy.obj`" /Fe:`"$proxyDll`" /link /DEF:`"$proxyDef`" user32.lib kernel32.lib"
     cmd.exe /c $cmd
     if ($LASTEXITCODE -ne 0 -or !(Test-Path $proxyDll)) {
         throw "Failed to compile psygraphics_d3d9.dll (exit $LASTEXITCODE)"

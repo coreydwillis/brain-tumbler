@@ -1,4 +1,5 @@
 #include "adapter/win32_smart_camera.h"
+#include "adapter/win32_camera_hints.h"
 #include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/first_person_script.h"
@@ -1672,7 +1673,28 @@ void test_small_web_room() {
     lua_close(L);
 }
 
+
+static void test_camera_hint_reads() {
+    // The x87 loads compare a pending hint against the game's no-hint sentinel.
+    const std::uint8_t prefix[] = {
+        0xd9, 0x82, 0x14, 0x09, 0, 0, 0xd9, 0x05, 0x12, 0x34, 0x56, 0x78,
+        0xda, 0xe9, 0xdf, 0xe0, 0xf6, 0xc4, 0x44, 0x7b, 0x29
+    };
+    std::array<std::uint8_t, 100> code{};
+    std::memcpy(code.data() + 4, prefix, sizeof(prefix));
+    PSY_CHECK(!psycoop::find_camera_hint_reads(code.data(), code.size()));
+    std::memcpy(code.data() + 40, prefix, sizeof(prefix));
+    code[41] = 0x80;
+    code[59] = 0x0f;
+    code[60] = 0x8b;
+    const auto hits = psycoop::find_camera_hint_reads(code.data(), code.size());
+    PSY_CHECK(hits && (*hits)[0] == 4 && (*hits)[1] == 40);
+    std::memcpy(code.data() + 70, prefix, sizeof(prefix));
+    PSY_CHECK(!psycoop::find_camera_hint_reads(code.data(), code.size()));
+}
+
 int main() {
+
     {
         // A mapped image with the SmartCamera setting reader and its neighboring data.
         constexpr std::uint32_t base = 0x400000;
@@ -1691,6 +1713,7 @@ int main() {
         put(15, base + 255);
         PSY_CHECK(!psycoop::find_win32_smart_camera(image, base, sizeof(image)));
     }
+    test_camera_hint_reads();
     test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();
