@@ -1,25 +1,14 @@
-**Update together when playing multiplayer.** Use the same Brain Tumbler version as the host.
+**Update together when playing multiplayer.** Use the same Brain Tumbler version as the host. This release still uses protocol 13 and works with PsyNet 2.9.0.
 
-**Multiplayer uses protocol 13.** This version remains compatible with the PsyNet 2.9.0 server.
+## Changes since 2.1.12
 
-## Changes since 2.1.11
-
-### Launcher and mods
-
-- Add native Mods pages on Windows, macOS and Linux for viewing and enabling installed packs.
-- Improve Mod Studio editing, local pack management and Windows snapshot isolation.
-
-### Multiplayer and controls
-
-- Improve character emote voices and animation timing, remote melee animations and invisibility restoration.
-- Show more game mode markers and distances, and improve the host radio queue.
-- Keep successful Web Busters trials on the same map and improve Linux controller prompts.
-- Add Camera Shake Intensity to the launchers.
-- On native Windows, suppress pending camera hints when SmartCamera is off. The reported movement and panning conflict still needs an in-game check.
+- On native Windows, turning off **Auto-Center Camera Behind Raz** also disables the chase camera's automatic rotation check. This targets the report that the camera resists turning opposite Raz's movement.
+- On native Windows, **Graphics > 4:3 Videos** adds an option to play prerendered videos at their original proportions.
+- Remove installed mod packs from the launcher on Windows, macOS and Linux. The launcher keeps a backup beside the installed packs folder.
 
 ## Verification
 
-Automated platform checks cover the changes. Live camera behavior, multiplayer appearance and emote timing still need play-testing. Issue #564 remains open for feedback.
+Platform CI passed for the camera and video changes. Opposite-direction panning, scripted camera behavior and 4:3 playback still need in-game verification. See [the camera report](https://github.com/coreydwillis/brain-tumbler/issues/564) for the reproduction steps.
 
 ## Install
 

@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.13" date="2027-01-01">
+      <description>
+        <p>Updates chase camera auto-centering on native Windows, adds a 4:3 video option on native Windows, and lets players remove installed mod packs.</p>
+      </description>
+    </release>
     <release version="2.1.12" date="2027-01-01">
       <description>
         <p>Adds native launcher pages for installed mods and improves Mod Studio, multiplayer markers, radio queues and character emotes. Includes a Windows camera hint mitigation for testing.</p>
