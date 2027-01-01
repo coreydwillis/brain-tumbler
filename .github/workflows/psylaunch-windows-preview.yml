@@ -1,0 +1,70 @@
+name: Psylaunch Windows Preview
+
+on:
+  push:
+    branches:
+      - psylaunch/windows-preview
+    paths:
+      - "launcher/psylaunch/**"
+      - ".github/workflows/psylaunch-windows-preview.yml"
+  workflow_dispatch:
+    inputs:
+      psylaunch_ref:
+        description: "Psylaunch commit SHA or ref to build against"
+        required: false
+        default: "7fe5b909af762019f5a859e295e1b9380c0105d6"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-preview:
+    name: Build Windows Preview Add-on
+    runs-on: windows-latest
+    steps:
+      - name: Checkout brain-tumbler
+        uses: actions/checkout@v4
+        with:
+          path: brain-tumbler
+
+      - name: Checkout Psylaunch (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: coreydwillis/Psylaunch
+          ref: ${{ github.event.inputs.psylaunch_ref || '7fe5b909af762019f5a859e295e1b9380c0105d6' }}
+          path: psylaunch
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Lint preview manifest (Gate 1)
+        shell: pwsh
+        run: |
+          python psylaunch/tools/lint_manifest.py brain-tumbler/launcher/psylaunch
+
+      - name: Package portable Windows preview bundle
+        shell: pwsh
+        run: |
+          $manifestDir = Resolve-Path "brain-tumbler/launcher/psylaunch"
+          $psylaunchDir = Resolve-Path "psylaunch"
+          $outDir = Join-Path $PWD "dist-preview"
+          & "$psylaunchDir/packaging/windows/package_windows.ps1" -ManifestDir $manifestDir -PsylaunchDir $psylaunchDir -OutDir $outDir -Arch x64
+
+          # Keep the preview build strictly portable: drop URI scheme registry helpers
+          $bundleDir = Get-ChildItem -Path $outDir -Directory | Select-Object -First 1
+          Remove-Item -Path (Join-Path $bundleDir.FullName "register_uri_scheme.*"), (Join-Path $bundleDir.FullName "unregister_uri_scheme.*") -Force -ErrorAction SilentlyContinue
+
+          $manifest = Get-Content (Join-Path $manifestDir "launcher.json") -Raw | ConvertFrom-Json
+          $ver = $manifest.product.version
+          $zipPath = Join-Path $outDir "Brain_Tumbler_Psylaunch_Preview_${ver}_Windows_x64.zip"
+          Compress-Archive -Path "$($bundleDir.FullName)\*" -DestinationPath $zipPath -Force
+          Write-Host "Created $zipPath"
+
+      - name: Upload Windows preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: brain-tumbler-psylaunch-windows-preview
+          path: dist-preview/*.zip
+          if-no-files-found: error
