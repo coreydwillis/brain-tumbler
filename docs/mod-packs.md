@@ -1,7 +1,7 @@
 # Mod pack authoring
 
 The offline mod pack tool validates, exports and installs Lua source packs.
-Launcher import remains separate work. A standalone Mod Studio editor is available with Python and Tk:
+The standalone Mod Studio editor and pack manager are available with Python and Tk:
 
 ~~~text
 python scripts/mod_studio.py
@@ -21,6 +21,17 @@ from the launcher to load the test mod. Each test gets its own snapshot, so
 you can edit the project while a previous test is running. Delete old
 snapshots after closing the game and launcher. Flatpak launch is outside this
 workflow.
+
+For installed packs, open **Mod Packs** in the editor and choose the mods
+directory used by your game. See [Installing Community Mods](modding-api.md#installing-community-mods)
+for its location. If the folder does not exist, use **Enter Path**. The first
+ZIP installation creates that folder. The manager shows each pack's name, version, author, and state.
+Select a pack for additional manifest details or to enable, disable, update,
+or remove it. Install ZIP uses the same validation as the command-line installer.
+Updates and removals keep the previous files in a separate sibling backup folder
+named after your mods folder with a `-backups` suffix. The manager shows the path
+after the operation. Close the game before changing packs. Existing loose Lua
+mods remain available to the game.
 
 Create an editable starter project with either template:
 

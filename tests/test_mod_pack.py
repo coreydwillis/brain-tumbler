@@ -66,6 +66,19 @@ class ModPackTests(unittest.TestCase):
             self.assertTrue((removed / "main.lua.disabled").exists())
             self.assertEqual(packs.installed_packs(mods), [])
 
+    def test_update_rejects_archive_for_a_different_selected_pack(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            mods, backups, source = root / "mods", root / "backups", root / "sample.zip"
+            source.write_bytes(archive().getvalue())
+            packs.install(source, mods)
+            old_source = (mods / "sample" / "main.lua").read_bytes()
+            source.write_bytes(archive(main=b"return 42").getvalue())
+            with self.assertRaisesRegex(packs.PackError, "selected other"):
+                packs.update_pack(source, mods, backups, expected_id="other")
+            self.assertEqual((mods / "sample" / "main.lua").read_bytes(), old_source)
+            self.assertFalse(backups.exists())
+
     def test_update_rolls_back_and_remove_rejects_nested_backup(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

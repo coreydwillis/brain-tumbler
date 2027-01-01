@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import tempfile
 
+from mod_manager import open_pack_manager
 import mod_pack
 
 
@@ -160,6 +161,7 @@ def main():
     window.title("Brain Tumbler Mod Studio")
     window.geometry("900x650")
     project = None
+    pack_window = None
     test_launcher = None
     status = tk.StringVar(value="Open or create a project to begin.")
     toolbar = ttk.Frame(window, padding=8)
@@ -288,6 +290,14 @@ def main():
             test_launcher = Path(launcher)
             status.set(f"Opened Brain Tumbler. Launch multiplayer to test the mod in {staged}.")
 
+    def manage_packs():
+        nonlocal pack_window
+        if pack_window is not None and pack_window.winfo_exists():
+            pack_window.deiconify()
+            pack_window.lift()
+        else:
+            pack_window = open_pack_manager(window)
+
     def close():
         def finish():
             if leave():
@@ -295,7 +305,8 @@ def main():
         report(finish)
 
     for title, action in (("New", new_project), ("Open", open_project), ("Save", save),
-                          ("Validate", validate), ("Export", export), ("Stage", stage), ("Test in Game", test_in_game)):
+                          ("Validate", validate), ("Export", export), ("Stage", stage),
+                          ("Test in Game", test_in_game), ("Mod Packs", manage_packs)):
         ttk.Button(toolbar, text=title, command=lambda fn=action: report(fn)).pack(side="left", padx=3)
     window.protocol("WM_DELETE_WINDOW", close)
     window.mainloop()
