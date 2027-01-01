@@ -19,6 +19,7 @@
 #include "../../../src/adapter/win32_camera_hints.h"
 #include "../../../src/adapter/win32_video_blit.h"
 #include "../shared/psyvideo.h"
+#include "../../../src/adapter/win32_camera_auto_rotate.h"
 #include "../../../src/adapter/win32_smart_camera.h"
 #include "../shared/psyframe_limit.h"
 #include "../shared/psyscene.h"
@@ -559,6 +560,9 @@ static void sync_camera_hints() {
     struct State {
         bool scanned = false;
         bool suppressed = false;
+        bool auto_suppressed = false;
+        std::uint8_t* auto_site = nullptr;
+        std::uint8_t auto_original[3] = {};
         std::optional<psycoop::SmartCameraLocation> smart;
         std::uint8_t* sites[2] = {};
         std::uint8_t original[2][6] = {};
@@ -580,15 +584,44 @@ static void sync_camera_hints() {
         for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
             if (std::memcmp(section[i].Name, ".text", 5) != 0) continue;
             auto* code = image + section[i].VirtualAddress;
-            const auto hits = psycoop::find_camera_hint_reads(code, section[i].Misc.VirtualSize);
-            if (!hits) return;
+            const auto size = section[i].Misc.VirtualSize;
+            const auto rotate = psycoop::find_camera_auto_rotate(code, size);
+            if (rotate && !state.auto_site) {
+                state.auto_site = code + *rotate;
+                std::memcpy(state.auto_original, state.auto_site, sizeof(state.auto_original));
+            } else if (rotate) {
+                // More than one matching function is ambiguous. Leave it untouched.
+                state.auto_site = nullptr;
+                return;
+            }
+            const auto hits = psycoop::find_camera_hint_reads(code, size);
+            if (!hits) continue;
             for (unsigned j = 0; j < 2; ++j) {
                 state.sites[j] = code + (*hits)[j];
                 std::memcpy(state.original[j], state.sites[j], 6);
-                // Load the same no-hint sentinel as the following instruction.
                 std::memcpy(state.skip[j], state.sites[j] + 6, 6);
             }
-            break;
+        }
+        write_diag_log(state.smart && state.auto_site
+            ? "[psygraphics-win] chase auto-rotate check found\n"
+            : "[psygraphics-win] chase auto-rotate check unavailable\n", false);
+    }
+    if (state.smart && state.auto_site) {
+        const auto app = *reinterpret_cast<const std::uint32_t*>(state.smart->app_slot);
+        if (is_valid_ptr(reinterpret_cast<void*>(app))) {
+            const bool suppress = *reinterpret_cast<const std::uint8_t*>(app + state.smart->field_offset) == 0;
+            if (suppress != state.auto_suppressed) {
+                DWORD protection;
+                if (VirtualProtect(state.auto_site, 3, PAGE_EXECUTE_READWRITE, &protection)) {
+                    // Return false from testAutoRotateMode while auto-center is off.
+                    constexpr std::uint8_t disabled[] = {0x31, 0xc0, 0xc3};
+                    std::memcpy(state.auto_site, suppress ? disabled : state.auto_original, 3);
+                    FlushInstructionCache(GetCurrentProcess(), state.auto_site, 3);
+                    DWORD ignored;
+                    VirtualProtect(state.auto_site, 3, protection, &ignored);
+                    state.auto_suppressed = suppress;
+                }
+            }
         }
     }
     if (!state.smart || !state.sites[0] || !state.sites[1]) return;
