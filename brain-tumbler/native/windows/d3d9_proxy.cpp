@@ -16,6 +16,8 @@
 #include <cstring>
 
 #include "../../../src/core/frame_stack.h"
+#include "../../../src/adapter/win32_camera_hints.h"
+#include "../../../src/adapter/win32_smart_camera.h"
 #include "../shared/psyframe_limit.h"
 #include "../shared/psyscene.h"
 #include "../shared/psytweaks.h"
@@ -546,8 +548,68 @@ static void resolve_engine_once() {
     g_engine_resolved = (g_game_app_ptr != nullptr && g_off_scene_mgr != 0);
 }
 
+// SmartCamera can be switched off after the engine has accepted a hint. The
+// pending hint is consumed by two chase-camera paths even after that switch.
+static void sync_camera_hints() {
+    struct State {
+        bool scanned = false;
+        bool suppressed = false;
+        std::optional<psycoop::SmartCameraLocation> smart;
+        std::uint8_t* sites[2] = {};
+        std::uint8_t original[2][6] = {};
+        std::uint8_t skip[2][6] = {};
+    };
+    static State state;
+    if (!state.scanned) {
+        state.scanned = true;
+        auto* image = reinterpret_cast<std::uint8_t*>(GetModuleHandleA(nullptr));
+        if (!image) return;
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(image + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+        state.smart = psycoop::find_win32_smart_camera(
+            image, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(image)),
+            nt->OptionalHeader.SizeOfImage);
+        const auto* section = IMAGE_FIRST_SECTION(nt);
+        for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+            if (std::memcmp(section[i].Name, ".text", 5) != 0) continue;
+            auto* code = image + section[i].VirtualAddress;
+            const auto hits = psycoop::find_camera_hint_reads(code, section[i].Misc.VirtualSize);
+            if (!hits) return;
+            for (unsigned j = 0; j < 2; ++j) {
+                state.sites[j] = code + (*hits)[j];
+                std::memcpy(state.original[j], state.sites[j], 6);
+                // Load the same no-hint sentinel as the following instruction.
+                std::memcpy(state.skip[j], state.sites[j] + 6, 6);
+            }
+            break;
+        }
+    }
+    if (!state.smart || !state.sites[0] || !state.sites[1]) return;
+    const auto app = *reinterpret_cast<const std::uint32_t*>(state.smart->app_slot);
+    if (!is_valid_ptr(reinterpret_cast<void*>(app))) return;
+    const bool suppress = *reinterpret_cast<const std::uint8_t*>(app + state.smart->field_offset) == 0;
+    if (suppress == state.suppressed) return;
+    DWORD protection[2];
+    if (!VirtualProtect(state.sites[0], 6, PAGE_EXECUTE_READWRITE, &protection[0])) return;
+    if (!VirtualProtect(state.sites[1], 6, PAGE_EXECUTE_READWRITE, &protection[1])) {
+        DWORD ignored;
+        VirtualProtect(state.sites[0], 6, protection[0], &ignored);
+        return;
+    }
+    for (unsigned j = 0; j < 2; ++j) {
+        std::memcpy(state.sites[j], suppress ? state.skip[j] : state.original[j], 6);
+        FlushInstructionCache(GetCurrentProcess(), state.sites[j], 6);
+        DWORD ignored;
+        VirtualProtect(state.sites[j], 6, protection[j], &ignored);
+    }
+    state.suppressed = suppress;
+}
+
 static void apply_engine_enhancements() {
     resolve_engine_once();
+    sync_camera_hints();
     if (!g_engine_resolved || !is_valid_ptr(g_game_app_ptr)) return;
     void *app = *g_game_app_ptr;
     if (!is_valid_ptr(app)) return;

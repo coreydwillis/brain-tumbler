@@ -1695,7 +1695,7 @@ namespace BrainTumbler
 
             WriteReplacing(ConfigPath, MiniJson.Write(configObj));
             SaveDisplaySettings(settings, gameDir);
-            SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, gameplay.TweakList(fixes), settings.FrameLimit != 0, settings.FrameLimit);
+            SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, gameplay.TweakList(fixes), settings.FrameLimit != 0 || !controls.AutoCenterCamera, settings.FrameLimit);
             SyncXInputProxy(gameDir, controls);
             ApplyControllerPromptPack(gameDir, controls.ControllerPrompts);
             ApplyProfileFixes(controls, fixes.FixControllerSpin, gameDir, out profilesFound);
