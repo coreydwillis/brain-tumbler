@@ -1692,7 +1692,8 @@ static void test_camera_hint_reads() {
     const auto hits = psycoop::find_camera_hint_reads(code.data(), code.size());
     PSY_CHECK(hits && (*hits)[0] == 4 && (*hits)[1] == 40);
     std::memcpy(code.data() + 70, prefix, sizeof(prefix));
-    PSY_CHECK(!psycoop::find_camera_hint_reads(code.data(), code.size()));
+    bool ambiguous = false;
+    PSY_CHECK(!psycoop::find_camera_hint_reads(code.data(), code.size(), &ambiguous) && ambiguous);
 }
 
 static void test_video_blit_call() {
@@ -1736,7 +1737,8 @@ static void test_camera_auto_rotate() {
     const auto hit = find_camera_auto_rotate(code.data(), code.size());
     PSY_CHECK(hit && *hit == 8);
     std::memcpy(code.data() + 80, signature, sizeof(signature));
-    PSY_CHECK(!find_camera_auto_rotate(code.data(), code.size()));
+    bool ambiguous = false;
+    PSY_CHECK(!find_camera_auto_rotate(code.data(), code.size(), &ambiguous) && ambiguous);
     code[80] = 0;
     code[8 + 26] ^= 1;
     PSY_CHECK(!find_camera_auto_rotate(code.data(), code.size()));

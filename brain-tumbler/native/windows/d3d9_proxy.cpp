@@ -581,27 +581,34 @@ static void sync_camera_hints() {
             image, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(image)),
             nt->OptionalHeader.SizeOfImage);
         const auto* section = IMAGE_FIRST_SECTION(nt);
+        bool auto_ambiguous = false, hints_ambiguous = false;
         for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
             if (std::memcmp(section[i].Name, ".text", 5) != 0) continue;
             auto* code = image + section[i].VirtualAddress;
             const auto size = section[i].Misc.VirtualSize;
-            const auto rotate = psycoop::find_camera_auto_rotate(code, size);
-            if (rotate && !state.auto_site) {
-                state.auto_site = code + *rotate;
-                std::memcpy(state.auto_original, state.auto_site, sizeof(state.auto_original));
-            } else if (rotate) {
-                // More than one matching function is ambiguous. Leave it untouched.
-                state.auto_site = nullptr;
-                return;
+            bool ambiguous = false;
+            const auto rotate = psycoop::find_camera_auto_rotate(code, size, &ambiguous);
+            auto_ambiguous |= ambiguous;
+            if (rotate) {
+                if (state.auto_site) auto_ambiguous = true;
+                else {
+                    state.auto_site = code + *rotate;
+                    std::memcpy(state.auto_original, state.auto_site, sizeof(state.auto_original));
+                }
             }
-            const auto hits = psycoop::find_camera_hint_reads(code, size);
-            if (!hits) continue;
-            for (unsigned j = 0; j < 2; ++j) {
-                state.sites[j] = code + (*hits)[j];
-                std::memcpy(state.original[j], state.sites[j], 6);
-                std::memcpy(state.skip[j], state.sites[j] + 6, 6);
+            const auto hits = psycoop::find_camera_hint_reads(code, size, &ambiguous);
+            hints_ambiguous |= ambiguous;
+            if (hits) {
+                if (state.sites[0]) hints_ambiguous = true;
+                else for (unsigned j = 0; j < 2; ++j) {
+                    state.sites[j] = code + (*hits)[j];
+                    std::memcpy(state.original[j], state.sites[j], 6);
+                    std::memcpy(state.skip[j], state.sites[j] + 6, 6);
+                }
             }
         }
+        if (auto_ambiguous) state.auto_site = nullptr;
+        if (hints_ambiguous) state.sites[0] = state.sites[1] = nullptr;
         write_diag_log(state.smart && state.auto_site
             ? "[psygraphics-win] chase auto-rotate check found\n"
             : "[psygraphics-win] chase auto-rotate check unavailable\n", false);

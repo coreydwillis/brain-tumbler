@@ -10,7 +10,8 @@ namespace psycoop {
 // Find the two chase-camera reads of the pending SmartCamera hint in the
 // original x86 game. Require both comparison sequences and unique matches.
 inline std::optional<std::array<std::size_t, 2>> find_camera_hint_reads(
-    const std::uint8_t* code, std::size_t size) {
+    const std::uint8_t* code, std::size_t size, bool* ambiguous = nullptr) {
+    if (ambiguous) *ambiguous = false;
     if (!code || size < 25) return std::nullopt;
     std::array<std::size_t, 2> found{};
     std::array<unsigned, 2> counts{};
@@ -28,6 +29,7 @@ inline std::optional<std::array<std::size_t, 2>> find_camera_hint_reads(
         found[kind] = i;
         ++counts[kind];
     }
+    if (ambiguous) *ambiguous = counts[0] > 1 || counts[1] > 1;
     if (counts[0] != 1 || counts[1] != 1) return std::nullopt;
     return found;
 }
