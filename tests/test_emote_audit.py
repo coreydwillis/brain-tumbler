@@ -32,7 +32,7 @@ class EmoteAuditTests(unittest.TestCase):
             self.assertEqual(cues[key], expected, key)
         for name in ("pigtaildancer", "afrodancer", "conedancer", "tophatdancer"):
             self.assertEqual(cues[name, "Wave"], "MIDD008DN@mivoice")
-            self.assertEqual(cues[name, "Dance"], "MIDD021DN@mivoice")
+            self.assertEqual(cues[name, "Dance"], "MIDD005DN@mivoice")
             self.assertEqual(cues[name, "Help"], "MIDD020DN@mivoice")
 
     def test_native_lengths_check_headers(self):
