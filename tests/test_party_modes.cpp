@@ -50,6 +50,7 @@ struct Game final : EngineAdapter {
     std::string locked;            // the last map lock sent
     std::vector<std::string> frozen_calls;
     std::vector<std::string> bomb_calls;
+    std::vector<std::string> hunt_seeker_calls;
     std::vector<std::string> ghosts; // who was sent as out
     std::string elim_rule;
     std::string push_only;
@@ -90,6 +91,7 @@ struct Game final : EngineAdapter {
         if (code.find("__psycoop_locked_map = ") == 0) locked = code;
         if (code.find("__psycoop_set_frozen(") != std::string::npos) frozen_calls.push_back(code);
         if (code.find("__psycoop_set_local_bomb(") != std::string::npos) bomb_calls.push_back(code);
+        if (code.find("__psycoop_set_local_hunt_seeker(") != std::string::npos) hunt_seeker_calls.push_back(code);
         if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);
         if (code.find("__psycoop_elim_rule = ") == 0) elim_rule = code;
         if (code.find("__psycoop_push_only = ") == 0) push_only = code;
@@ -236,6 +238,46 @@ void test_roles_and_ties(Lobby& lobby) {
     lobby.run();
     gm.tick(host, 0.1f);
     REQUIRE(lobby.text("crownHolder") == "Player3");
+    gm.stop_round(host, nullptr);
+    lobby.spread_out();
+}
+
+void test_local_hunt_seeker_marker(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    GameModeManager gm;
+    gm.start_hide_and_seek(host, &lobby.game[0], "CAMA", 5.0f, 120.0f);
+    auto& local = host.session().player_sync_table(0);
+    auto& globals = host.session().global_sync_table();
+    auto& calls = lobby.game[0].hunt_seeker_calls;
+    calls.clear();
+    GameModeFxState fx{};
+    globals.set("seekerCensors", false);
+    local.set("isSeeker", true);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(fx.local_hunt_seeker_marker && calls.back().find("__psycoop_set_local_hunt_seeker(1)") != std::string::npos);
+    globals.set("seekerCensors", true);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(!fx.local_hunt_seeker_marker && calls.back().find("__psycoop_set_local_hunt_seeker(0)") != std::string::npos);
+    globals.set("seekerCensors", false);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(fx.local_hunt_seeker_marker);
+    local.set("isSeeker", false);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(!fx.local_hunt_seeker_marker);
+    local.set("isSeeker", true);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    gm.stop_round(host, nullptr);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(!fx.local_hunt_seeker_marker);
+    gm.start_hide_and_seek(host, &lobby.game[0], "CAMA", 5.0f, 120.0f);
+    globals.set("seekerCensors", false);
+    local.set("isSeeker", true);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(fx.local_hunt_seeker_marker);
+    CoopNetworkManager disconnected;
+    Game disconnected_game;
+    tick_gamemode_effects(disconnected, gm, disconnected_game, fx);
+    REQUIRE(!fx.local_hunt_seeker_marker && disconnected_game.hunt_seeker_calls.size() == 1);
     gm.stop_round(host, nullptr);
     lobby.spread_out();
 }
@@ -2891,6 +2933,7 @@ int main() {
     Lobby lobby;
     test_radio_auto_tick(lobby);
     test_roles_and_ties(lobby);
+    test_local_hunt_seeker_marker(lobby);
     test_race_course(lobby);
     test_battle_royale(lobby);
     test_knockout_credit(lobby);
