@@ -52,6 +52,9 @@ const char* const kGame = R"(
     -- How long each effect sends out particles (none: until it's told to stop), and how long the last ones fade
     local kinds = {PalmBombFX = {0.25, 1.4}, PalmBombSuperFX = {0.25, 1.4}, BVPalmBombFX = {0.25, 1.4},
         PsiBallRingsFX = {nil, 0.4}, PsiShieldFX = {nil, 0.5}, BVPsiShieldFX = {nil, 0.5}, PsiBallRingsBounceFX = {nil, 0.4}, BallPopFX = {0.1, 0.4},
+        RailSlideMetalFX = {nil, 0.4}, RailSlideWoodFX = {nil, 0.4},
+        RailSlideElectroFX = {nil, 0.4}, RailSlideSACUFX = {nil, 0.4},
+        SplashFX = {0.15, 0.5}, BVSplashFX = {0.15, 0.5},
         MeleeCraneFX = {0.2, 1.4}, PsiBlastFX = {0.5, 0.1}, PsiRailFX = {0.4, 0.2}, FireStartFX = {nil, 2.9},
         FireStartExplodeFX = {0.2, 0.5}, ConfusionBombFX = {nil, 2.0}, ConfusionEmitterObject = {nil, 0},
         RazDamageFX = {0.1, 0.4}, RazPreDeathFX = {1.5, 0.5}, RazRespawnFX = {1.2, 0.5}, DusterEndFX = {nil, 0.5},
@@ -167,8 +170,8 @@ void run(const std::string& script) {
     for (const char* name : {"has_bit", "in_velvet", "fx_now", "fx_step", "fx_starts", "fx_ready", "stop_fx", "stop_fx_slot",
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
-                             "cleanup_actor_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
-                             "tick_mode_aura", "local_emote_fx", "remote_emote_fx"})
+                             "cleanup_actor_fx", "rail_fx", "sync_rail_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
+                             "tick_mode_aura", "clear_role_marker", "tick_role_marker", "local_emote_fx", "remote_emote_fx"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -192,6 +195,7 @@ void test_each_move() {
             {"slam from the ball", "bubblebomb_end.jan", 512 + 65536, 0.5, {PalmBombFX = 1.6}, 1},
             {"charged slam", "PalmBomb_end.jan", 2048 + 32768, 0.5, {PalmBombSuperFX = 1.6}, 0},
             {"double jump", "doublejump.jan", 512, 0.4, {PsiBallRingsBounceFX = 0.4, BallPopFX = 0.4}, 0},
+            {"water hop", "hop_water.jan", 0, 0.4, {SplashFX = 0.5}, 0},
             {"third hit", "Melee/Crane.jan", 1024, 0.4, {MeleeCraneFX = 1.5}, 0},
             {"PSI Blast", "psiblast_headbutt.jan", 1, 0.4, {PsiBlastFX = 0.5, PsiRailFX = 0.5}, 0},
             {"fire building up", "firestart_loop.jan", 2, 2, {FireStartFX = 4.5}, 0},
@@ -380,6 +384,24 @@ void test_following_rings() {
 }
 
 // The cloud of a Confusion grenade shows where it went off, not where the player stands
+void test_remote_rail_effects() {
+    run(R"(
+        for _, item in ipairs({{"BBA1", "RailSlideMetalFX"}, {"CAMA", "RailSlideWoodFX"},
+                               {"LOMA", "RailSlideElectroFX"}, {"SACU", "RailSlideSACUFX"}}) do
+            __psycoop_level = item[1]
+            fresh()
+            play({p1 = {"anims/dartnew/railslideflat.jan", 0, 10, 20, 30}}, 1)
+            assert(count(item[2]) == 1, item[1])
+            play({p1 = {"anims/dartnew/standstill.jan"}}, 6)
+            assert(#playing() == 0 and next(__psycoop_fx_live) == nil)
+        end
+        -- Mixed or unknown levels cannot identify the rail material remotely.
+        assert(__psycoop_rail_fx("CAKC") == nil)
+        assert(__psycoop_rail_fx("UNKNOWN") == nil)
+        assert(errors == 0)
+    )");
+}
+
 void test_confusion() {
     run(R"(
         floor = function(n) return math.floor(n) end
@@ -465,6 +487,10 @@ void test_places_and_other_looks() {
         __psycoop_level = "BVRB"
         play({p2 = {"anims/dartnew/palmbomb_end.jan", 2048}}, 0.05)
         assert(count("BVPalmBombFX") == 1)
+        play({p2 = {"anims/dartnew/hop_water.jan#1", 0, 10, 20, 30}}, 0.1)
+        assert(count("BVSplashFX") == 1 and seen.BVSplashFX.last.x == 10 and seen.BVSplashFX.last.y == 25)
+        play({p2 = {"anims/dartnew/standstill.jan"}}, 6)
+        assert(#playing() == 0 and next(__psycoop_fx_live) == nil)
         __psycoop_level = "CAMA"
 
         -- A downed teammate glows until they're up, and a revived one for a moment
@@ -509,6 +535,54 @@ void test_puppet_role_transitions() {
         assert(puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "[SEEKER] ")
         __psycoop_set_puppet_seeker(1, 0)
         assert(not puppet.glow and __psycoop_role_prefix(__psycoop_puppet_seeker[1]) == "")
+    )");
+}
+
+void test_mode_role_markers() {
+    run(R"(
+        local spawned = 0
+        function __psycoop_spawn_fx_prop(name, mesh)
+            assert(mesh == "characters/thoughtbubble.plb")
+            spawned = spawned + 1
+            return {name = name}
+        end
+        __psycoop_role_markers = {}
+        __psycoop_puppet_seeker, __psycoop_frozen, __psycoop_puppet_ghost = {[1] = 2}, {}, {}
+        __psycoop_tick_role_marker(1, 10, 20, 30)
+        local marker = __psycoop_role_markers[1].ent
+        assert(spawned == 1 and marker.on == 1 and marker.r == 1 and marker.y == 255)
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(spawned == 1 and marker.x == 40 and marker.z == 60)
+        __psycoop_puppet_seeker[1], __psycoop_frozen[1] = 0, 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.b == 1 and marker.r == 0.20)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_photo_mode, __psycoop_puppet_ghost[1] = 0, 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_puppet_ghost[1] = 0
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 1 and spawned == 1)
+        __psycoop_frozen[1] = nil
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        -- Role 1 also represents disguised seekers, so it must not reveal them.
+        __psycoop_puppet_seeker[1] = 3
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 1 and marker.r == 1 and marker.g == 0.48 and spawned == 1)
+        __psycoop_puppet_seeker[1] = 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_puppet_seeker[1] = 3
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_role_marker(1, 40, 50, 60)
+        assert(marker.on == 0)
+        __psycoop_photo_mode = 0
+        __psycoop_clear_role_marker(1)
+        assert(dead[marker] and not __psycoop_role_markers[1])
     )");
 }
 
@@ -575,11 +649,13 @@ int main() {
     test_full_room();
     test_an_effect_that_fails();
     test_following_rings();
+    test_remote_rail_effects();
     test_confusion();
     test_places_and_other_looks();
     test_objective_beacon_colors();
     test_puppet_role_transitions();
     test_mode_aura_pulse();
+    test_mode_role_markers();
     test_emote_duration_units();
     std::cout << "test_remote_effects: ok\n";
 }

@@ -97,6 +97,17 @@ private:
     bool pad_ = false;
 };
 
+inline bool character_matches_search(const CharacterDefinition& character, const std::string& query) {
+    if (query.empty()) return true;
+    const auto lower = [](std::string text) {
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    const std::string needle = lower(query);
+    return lower(character.display_name).find(needle) != std::string::npos ||
+           lower(character.short_name).find(needle) != std::string::npos;
+}
+
 // The characters typed since the last snapshot, on a US keyboard layout
 inline std::string typed_characters(const OverlayKeySnapshot& keys, const OverlayKeySnapshot& prev) {
     std::string out;
@@ -210,6 +221,8 @@ public:
             portal_picker_open_ = false;
             emote_wheel_open_ = false;
             char_picker_open_ = false;
+            char_search_typing_ = false;
+            character_search_.clear();
             mode_picker_open_ = false;
             radio_picker_open_ = false;
             help_open_ = false;
@@ -292,7 +305,13 @@ public:
         const bool e_pressed = !keys.alt && keys.letters['e' - 'a'] && !prev_.letters['e' - 'a'];
 
         if (chat_open_) {
-            if (esc_pressed || f3_pressed) {
+            if (char_search_typing_ && (esc_pressed || f3_pressed || f2_pressed || enter_pressed)) {
+                if (enter_pressed && !esc_pressed) set_character_search(input_);
+                char_search_typing_ = false;
+                chat_open_ = false;
+                input_.clear();
+                reset_tab_cycle();
+            } else if (esc_pressed || f3_pressed) {
                 chat_open_ = false;
                 input_.clear();
                 reset_tab_cycle();
@@ -373,24 +392,34 @@ public:
             }
         } else if (char_picker_open_) {
             const auto& chars = CharacterRegistry::builtins();
-            const int total_c = static_cast<int>(chars.size());
+            const auto rows = character_picker_rows();
+            const int total_c = static_cast<int>(rows.size());
             if (total_c > 0 && (char_picker_selected_ < 0 || char_picker_selected_ >= total_c)) {
                 char_picker_selected_ = 0;
             }
-            if (esc_pressed || f2_pressed) {
+            if (esc_pressed && !character_search_.empty()) {
+                set_character_search("");
+            } else if (esc_pressed || f2_pressed) {
                 char_picker_open_ = false;
                 menu_open_ = false;
                 adapter.play_sound_cue("MenuCancel");
-            } else if (up_pressed && total_c > 0) {
+            } else if ((keys.pad & ~prev_.pad & kPadX) != 0) {
+                char_search_typing_ = true;
+                chat_open_ = true;
+                input_ = character_search_;
+                keyboard_.reset();
+            } else if (update_character_search(keys, dt_seconds)) {
+                // Letters belong to the search, including WASD.
+            } else if ((keys.up && !prev_.up || (keys.pad & ~prev_.pad & kPadUp) || keys.mouse.scroll < 0) && total_c > 0) {
                 char_picker_selected_ = (char_picker_selected_ + total_c - 1) % total_c;
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if (down_pressed && total_c > 0) {
+            } else if ((keys.down && !prev_.down || (keys.pad & ~prev_.pad & kPadDown) || keys.mouse.scroll > 0) && total_c > 0) {
                 char_picker_selected_ = (char_picker_selected_ + 1) % total_c;
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if (left_pressed && total_c > 0) {
+            } else if ((keys.left && !prev_.left || (keys.pad & ~prev_.pad & kPadLeft)) && total_c > 0) {
                 char_picker_selected_ = (char_picker_selected_ + total_c - 10) % total_c;
                 adapter.play_sound_cue("MenuLetterToggle");
-            } else if (right_pressed && total_c > 0) {
+            } else if ((keys.right && !prev_.right || (keys.pad & ~prev_.pad & kPadRight)) && total_c > 0) {
                 char_picker_selected_ = (char_picker_selected_ + 10) % total_c;
                 adapter.play_sound_cue("MenuLetterToggle");
             } else if (tab_pressed && total_c > 1) {
@@ -400,11 +429,12 @@ public:
                 char_picker_selected_ = static_cast<int>(ridx);
                 char_picker_open_ = false;
                 menu_open_ = false;
-                if (net.try_switch_local_character(chars[ridx].id, adapter)) {
-                    net.send_chat("Rolled random character: " + chars[ridx].display_name + "!");
+                const auto& picked = chars[rows[ridx]];
+                if (net.try_switch_local_character(picked.id, adapter)) {
+                    net.send_chat("Rolled random character: " + picked.display_name + "!");
                 }
-            } else if (enter_pressed && total_c > 0) {
-                const auto& picked = chars[static_cast<std::size_t>(char_picker_selected_)];
+            } else if (((keys.enter && !prev_.enter) || pad_a || keys.mouse.clicked) && total_c > 0) {
+                const auto& picked = chars[rows[static_cast<std::size_t>(char_picker_selected_)]];
                 char_picker_open_ = false;
                 menu_open_ = false;
                 if (net.try_switch_local_character(picked.id, adapter)) {
@@ -654,7 +684,39 @@ private:
         adapter.play_sound_cue("MenuPopup");
     }
 
+    std::vector<std::size_t> character_picker_rows() const {
+        const auto& chars = CharacterRegistry::builtins();
+        std::vector<std::size_t> rows;
+        for (std::size_t i = 0; i < chars.size(); ++i)
+            if (character_matches_search(chars[i], character_search_)) rows.push_back(i);
+        return rows;
+    }
+    void set_character_search(std::string query) {
+        const auto old = character_picker_rows();
+        const auto selected = char_picker_selected_ >= 0 && static_cast<std::size_t>(char_picker_selected_) < old.size()
+                                  ? std::optional<std::size_t>(old[char_picker_selected_]) : std::nullopt;
+        character_search_ = std::move(query);
+        char_picker_selected_ = 0;
+        const auto rows = character_picker_rows();
+        if (selected) {
+            const auto found = std::find(rows.begin(), rows.end(), *selected);
+            if (found != rows.end()) char_picker_selected_ = static_cast<int>(found - rows.begin());
+        }
+    }
+    bool update_character_search(const OverlayKeySnapshot& keys, float dt) {
+        if (keys.alt) return false;
+        std::string query = character_search_;
+        if (repeat_key(keys.backspace, keys.backspace && !prev_.backspace, dt, character_backspace_sec_) && !query.empty())
+            query.pop_back();
+        for (char c : typed_characters(keys, prev_)) if (query.size() < 48) query.push_back(c);
+        if (query == character_search_) return false;
+        set_character_search(std::move(query));
+        return true;
+    }
+
     void close_panels() {
+        char_search_typing_ = false;
+        character_search_.clear();
         chat_open_ = menu_open_ = portal_picker_open_ = emote_wheel_open_ = char_picker_open_ = mode_picker_open_ = radio_picker_open_ = help_open_ = rules_open_ = false;
         leave_confirm_armed_ = false;
         input_.clear();
@@ -1521,6 +1583,8 @@ private:
                 menu_open_ = false;
                 leave_confirm_armed_ = false;
                 char_picker_open_ = true;
+                char_search_typing_ = false;
+                character_search_.clear();
                 char_picker_selected_ = 0;
                 const auto& chars = CharacterRegistry::builtins();
                 for (std::size_t i = 0; i < chars.size(); ++i) {
@@ -2521,6 +2585,12 @@ private:
             return st;
         }
         st.input_text = input_;
+        if (char_search_typing_) {
+            st.prompt_title = "SEARCH CHARACTERS";
+            st.hint_line = "TYPE | ENTER SEARCH | ESC CANCEL";
+            show_keyboard(st);
+            return st;
+        }
         if (!input_.empty() && input_[0] == '/') {
             if (tab_active_ && !tab_candidates_.empty()) {
                 st.hint_line = "TAB CYCLE (" + std::to_string(tab_index_ + 1) + "/" +
@@ -2594,22 +2664,25 @@ private:
                                            const GameModeManager& gm) const {
         QuickMenuOverlayState st{};
         if (char_picker_open_) {
+            if (char_search_typing_) return st;
             st.open = true;
             st.show_row_numbers = false;
             const auto& chars = CharacterRegistry::builtins();
-            const auto& cur = CharacterRegistry::find_by_id(net.local_character());
+            const auto rows = character_picker_rows();
             st.title = "CHOOSE A CHARACTER";
-            const int shown = std::clamp(char_picker_selected_, 0, std::max(0, static_cast<int>(chars.size()) - 1)) + 1;
-            st.subtitle = "Playing " + cur.display_name + "  |  " + std::to_string(shown) + " of " + std::to_string(chars.size());
-            st.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER PICK | ESC CLOSE";
-            st.selected_index = chars.empty()
-                                    ? 0
-                                    : std::clamp(char_picker_selected_, 0, static_cast<int>(chars.size()) - 1);
-            st.items.reserve(chars.size());
-            st.shortcuts.reserve(chars.size());
-            for (const auto& c : chars) {
+            st.selected_index = rows.empty() ? 0 : std::clamp(char_picker_selected_, 0, static_cast<int>(rows.size()) - 1);
+            const int shown = rows.empty() ? 0 : st.selected_index + 1;
+            st.subtitle = "Search: " + (character_search_.empty() ? std::string("Type a name") : character_search_) +
+                          "  |  " + std::to_string(shown) + " of " + std::to_string(rows.size());
+            st.footer_hint = "TYPE SEARCH | X KEYBOARD | UP/DOWN SELECT | LEFT/RIGHT PAGE | TAB RANDOM | ENTER PICK | ESC CLOSE";
+            for (const auto i : rows) {
+                const auto& c = chars[i];
                 st.items.push_back(c.display_name + (c.id == net.local_character() ? "  (ACTIVE)" : ""));
                 st.shortcuts.push_back(c.short_name);
+            }
+            if (rows.empty()) {
+                st.items.push_back("No matching characters");
+                st.shortcuts.emplace_back();
             }
             return st;
         }
@@ -2785,6 +2858,9 @@ private:
     RulesPopup popup_;
     ScreenKeyboard keyboard_;
     int char_picker_selected_ = 0;
+    std::string character_search_;
+    bool char_search_typing_ = false;
+    float character_backspace_sec_ = 0.0f;
     bool emote_wheel_open_ = false;
     int emote_wheel_selected_ = 0;
     std::string emote_wheel_level_;

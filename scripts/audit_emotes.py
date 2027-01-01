@@ -54,6 +54,22 @@ def localized_lines(folder):
     return lines
 
 
+def native_lengths(tables, package):
+    """Compare explicit native timeout overrides with the installed animation headers."""
+    section = tables.split("// Native .jan lengths", 1)[1].split("// End native length overrides.", 1)[0]
+    failures = []
+    for path, expected in re.findall(r'if \(anim == "([^"]+)"\) return (\d+);', section):
+        if path not in package.files:
+            failures.append((path, "missing from package"))
+            continue
+        data = package.read(path)
+        if len(data) < 18 or data[:4] != b"XAJP" or struct.unpack_from("<I", data, 4)[0] != 201:
+            failures.append((path, "unsupported header"))
+        elif struct.unpack_from("<H", data, 10)[0] != int(expected):
+            failures.append((path, "frame count differs"))
+    return failures
+
+
 def selections(registry_source, tables):
     anim = table(tables, "EmoteAnimRow kEmoteAnimRows")
     cues_section = tables.split("inline constexpr EmoteCueRow kEmoteCueRows", 1)[1].split("\n};", 1)[0]
@@ -93,8 +109,16 @@ def main():
     parser.add_argument("--game", required=True, type=Path)
     parser.add_argument("--character", help="Character's short name")
     parser.add_argument("--check", action="store_true", help="Check bank membership without printing dialogue")
+    parser.add_argument("--check-lengths", action="store_true", help="Check native emote timeout overrides against the local package")
     args = parser.parse_args()
     game = Game(args.game)
+    if args.check_lengths:
+        tables = (ROOT / "src/mods/emote_tables.h").read_text(encoding="utf-8")
+        failures = native_lengths(tables, game.package())
+        for path, reason in failures:
+            print(f"{path}: {reason}")
+        print(f"{len(failures)} native timeout mismatches")
+        return int(bool(failures))
     folder = game.resources / "Localization/English"
     if not folder.is_dir():
         parser.error("the game must contain WorkResource/Localization/English")

@@ -61,7 +61,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends.
 - The **Psychic Radar** at the left edge automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**. Everyone hears it when only one Hider is left.
-- **Seekers:** when Censor models are off, seekers have a red aura and a [SEEKER] nameplate during the round.
+- **Seekers:** when Censor models are off, seekers have a red aura, an orange world marker and a [SEEKER] nameplate during the round.
 - **Censors:** turn on **Seekers Look Like Censors** (`hide_censors`) and everyone who seeks turns into a Censor until the round ends. With caught Hiders joining the Seekers and a 5-second countdown, it's a growing swarm with hardly any hiding.
 
 ### 3. Figment Hunt (`figment_hunt`)
@@ -123,8 +123,10 @@ Frozen runners have a pulsing cyan aura and a [FROZEN] nameplate in the world.
 The game can restore a previous mode's bindings while loading. Brain Tumbler checks the new kit briefly after applying it and leaves later manual changes alone.
 
 ### 11. Psychic Battle Royale (`battle_royale` / `br`)
+
+Outside the safe zone, a red warning surrounds your character. It disappears when you return to safety or enter photo mode.
 - **Slow-Fall Sky Drop:** Every round begins with all players gliding slowly down from high in the sky into the map (`WASD` or the controller stick to steer your landing spot, releasing automatically the moment your feet touch ground or when the 30-second Sky Drop timer ends. The overhead camera follows the player where there is clear space, returning to the normal camera on landing. The safe zone appears when the drop phase ends).
-- **Shrinking Golden Safe Zone:** A translucent golden sphere and a ring along the ground show the safe radius. The ring follows the host's shrinking zone and skips places where no nearby floor is found. A **SAFE ZONE** beacon marks the center. A smaller blue sphere previews the final safe area while the gold zone shrinks. The HUD shows both radii. Players caught outside the zone take **Psychic Storm** damage every 2 seconds, and anyone who stays outside for 30 seconds is out, while Friendly Fire PvP is live across the map.
+- **Shrinking Golden Safe Zone:** A translucent golden sphere and a ring along the ground show the safe radius. The ring follows the host's shrinking zone and skips places where no nearby floor is found. A **SAFE ZONE** beacon marks the center. A smaller blue sphere previews the final safe area while the gold zone shrinks. The HUD shows both radii. The status banner also shows the distance to the safe-zone edge when your position is available. The progress label shows whether you are inside the final zone or how far you are from it. Players caught outside the zone take **Psychic Storm** damage every 2 seconds, and anyone who stays outside for 30 seconds is out, while Friendly Fire PvP is live across the map.
 - **Auto Combat Loadout:** Automatically equips **PSI-Blast (`RMB`)**, **Shield (`E`)**, and **Levitation (`Q`)** into your 3 power slots. A knockout gives **+40 pts** to the player who landed the last hit, if it was in the last 8 seconds and the host saw them attack nearby. The **Last Mind Standing** wins **+150 PTS** + Win. If time runs out, the best score among the players still in wins. The next round starts by itself.
 - **Hits instead of health:** set **Hits Until You're Out** (`br_hits`) to 3 and everyone is out after three hits, for a game of dodgeball in a shrinking ring. Hits push but don't hurt, and each gives **+10 pts**. A hit counts if the host saw the attacker attack nearby, and not within 1.5 seconds of the last one. The storm still hurts.
 - **Teams:** with **Red and Blue Teams** (`br_teams`), the round is over when one side has nobody left. If time runs out, the side with more players left wins, then the one with more points.
@@ -193,6 +195,8 @@ To change how it turns, open **Profile & Options > Options** in the main menu, o
 - **Coming back:** a player who drops out and rejoins with the same name keeps their wins. If the same round is still going, they also keep their score and their place in it, including having been found.
 
 ### Reviving a Teammate
+
+Downed teammates show their distance in meters above their character. The distance updates as you move closer.
 In Co-op and Boss Rush, a player who loses all their health goes down instead of dying, as long as a teammate is still standing in the same area.
 - **The rescue:** stay within 2.4 meters for 3 seconds. Everyone sees how far along it is above the downed player. They get up with half their health.
 - **What stops it:** being hit, going down or walking away. Then it starts over.
@@ -405,8 +409,10 @@ Cycle characters live in-game with **`F6`** (Linux/Windows) / **`⌥6`** (macOS)
 ## Synced Animations, Radial Emote Wheel, Native Particle FX & Held Items
 - **Emote Wheel (`B`):** Point the mouse at Wave, Cheer, Dance, Taunt, Laugh, Help, Follow, or GG and click. You can also use the arrow keys or `WASD`, then `Enter` or `Space`. Right-click, `Esc`, or `B` closes it. Your character and camera stay still while it's open. **Emotes** in the `F2` menu opens it too. Each character uses its own animations and voice lines, listed in `src/mods/emote_tables.h`. Without a line that fits, a character makes a sound instead.
 - **Melee Combos & Palm Bomb:** Giant psychic punching arm (`raz_meleearmrt_2.plb`) across 3-hit combos, uppercuts, slams, and Palm Bomb, plus the game's own effects: `PalmBombFX` and the spreading wave when a slam lands, from a jump or from the levitation ball, `PalmBombSuperFX` for a charged one, `MeleeCraneFX` on the third hit, and `RazDamageFX` sparks when hit. They play once at full length and then end. You see them within 60 meters.
+- **Hot Potato and Freeze Tag:** Remote bomb holders and frozen runners have a colored thought bubble above them. Frozen runners also see the cyan marker above their own character, and the bomb holder sees the pulsing red marker above theirs. Remote bomb markers pulse too. The marker follows the player and disappears when the role ends or photo mode is enabled.
 - **Thought Bubble & Levitation:** One burst per double jump (`Global.Effects.PsiBallRingsBounceFX` + `Global.Effects.BallPopFX`), Levitation rolling ball with following rings while riding, Balloon float/glide, and PSI Shield sphere with following rings (`thoughtbubble.plb`).
 - **PSI Powers:** Native `Global.Effects.PsiBlastFX` + `Global.Effects.PsiRailFX` + `psirail.plb` beams, `Global.Effects.FireStartFX` + `Global.Effects.FireStartExplodeFX` flames for Pyrokinesis, `Global.Effects.ConfusionBombFX` for the Confusion cloud where the grenade goes off, `Global.Effects.invisibilityShockwaveFX` ripple shockwaves + fade for Invisibility, and auras for Telekinesis & Clairvoyance.
+- **Water hops:** Other players see a splash for the water-hop animation. Ordinary water landings still need a shared water-entry signal.
 - **Knocked Out, Revived & Climbing:** `RazPreDeathFX` when a player is knocked out, a glow while a teammate is downed and when they're revived, `RazRespawnFX` when they come back, and the level's own dust when they pull themselves up a ledge.
 - **Cobweb Duster & Held Items:** Shown on all 100 characters, for you and for other players, with spinning `Duster_Spinners.plb` + `Global.Effects.DusterEndFX` suction sparkles.
 - **Psychic Waypoint Pings (`F5` / `⌥5`):** 8-second glowing 3D Thought Bubble beacon + floating label + radar marker.

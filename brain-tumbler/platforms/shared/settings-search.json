@@ -1,0 +1,407 @@
+[
+  {
+    "tab": "display",
+    "title": "Resolution",
+    "keywords": "screen width height monitor pixels custom"
+  },
+  {
+    "tab": "display",
+    "title": "Fullscreen",
+    "keywords": "window windowed screen borderless"
+  },
+  {
+    "tab": "display",
+    "title": "VSync",
+    "keywords": "vertical sync tearing refresh"
+  },
+  {
+    "tab": "display",
+    "title": "Gamma",
+    "keywords": "brightness light dark"
+  },
+  {
+    "tab": "display",
+    "title": "Show Framerate",
+    "keywords": "fps frames performance counter"
+  },
+  {
+    "tab": "display",
+    "title": "Frame Limit",
+    "keywords": "fps cap refresh rate"
+  },
+  {
+    "tab": "graphics",
+    "title": "Graphics Quality",
+    "keywords": "preset quality recommended performance"
+  },
+  {
+    "tab": "graphics",
+    "title": "Draw Distance",
+    "keywords": "lod level detail render distance"
+  },
+  {
+    "tab": "graphics",
+    "title": "Fog",
+    "keywords": "distance atmosphere mist"
+  },
+  {
+    "tab": "graphics",
+    "title": "Field of View",
+    "keywords": "fov camera angle"
+  },
+  {
+    "tab": "graphics",
+    "title": "Shadows",
+    "keywords": "shadow resolution lighting"
+  },
+  {
+    "tab": "graphics",
+    "title": "Anti-Aliasing",
+    "keywords": "msaa fsaa jagged edges"
+  },
+  {
+    "tab": "graphics",
+    "title": "Enhanced Graphics",
+    "keywords": "anisotropic filtering texture sharpness shading fsfx trilinear"
+  },
+  {
+    "tab": "graphics",
+    "title": "Bloom",
+    "keywords": "glow glare lighting"
+  },
+  {
+    "tab": "graphics",
+    "title": "Disable Motion Blur",
+    "keywords": "blur motion camera sickness"
+  },
+  {
+    "tab": "controls",
+    "title": "Keyboard and Controller Bindings",
+    "keywords": "rebind keys buttons mapping mouse gamepad"
+  },
+  {
+    "tab": "controls",
+    "title": "Horizontal Camera (X)",
+    "keywords": "invert inverted inversion left right mouse"
+  },
+  {
+    "tab": "controls",
+    "title": "Vertical Camera (Y)",
+    "keywords": "invert inverted inversion up down mouse"
+  },
+  {
+    "tab": "controls",
+    "title": "First-Person Vertical Aim",
+    "keywords": "invert inverted inversion look aim"
+  },
+  {
+    "tab": "controls",
+    "title": "Auto-Center Camera Behind Raz",
+    "keywords": "camera recenter turn"
+  },
+  {
+    "tab": "controls",
+    "title": "Auto-Level Camera Pitch While Moving",
+    "keywords": "camera pitch center"
+  },
+  {
+    "tab": "controls",
+    "title": "Mouse Sensitivity",
+    "keywords": "mouse speed aim"
+  },
+  {
+    "tab": "controls",
+    "title": "Controller Deadzone",
+    "keywords": "gamepad stick analog dead zone"
+  },
+  {
+    "tab": "controls",
+    "title": "Controller Vibration",
+    "keywords": "rumble haptics gamepad"
+  },
+  {
+    "tab": "controls",
+    "title": "In-Game Button Prompts",
+    "keywords": "xbox playstation switch gamepad icons glyphs"
+  },
+  {
+    "tab": "controls",
+    "title": "Swap Nintendo Switch A/B & X/Y Buttons",
+    "keywords": "controller gamepad layout"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Subtitles",
+    "keywords": "dialogue captions text hearing"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Master Volume",
+    "keywords": "audio sound loudness"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Effects Volume",
+    "keywords": "audio sound sfx"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Music Volume",
+    "keywords": "audio soundtrack songs"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Voice Volume",
+    "keywords": "audio dialogue speech"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Ambient Volume",
+    "keywords": "audio ambience environment"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Audio Streaming",
+    "keywords": "sound packet buffer preload voice music skipping"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Brightness",
+    "keywords": "gamma light dark display"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Disable Motion Blur",
+    "keywords": "blur graphics camera sickness"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Horizontal Camera (X)",
+    "keywords": "invert inverted inversion left right controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Vertical Camera (Y)",
+    "keywords": "invert inverted inversion up down controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "First-Person Vertical Aim",
+    "keywords": "invert inverted inversion look aim controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Disable Camera Shake",
+    "keywords": "motion sickness screen shake"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Auto-Center Camera Behind Raz",
+    "keywords": "camera recenter controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Mouse Sensitivity",
+    "keywords": "mouse speed aim controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Controller Deadzone",
+    "keywords": "gamepad stick analog controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Controller Vibration",
+    "keywords": "rumble haptics gamepad controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Invincibility",
+    "keywords": "damage taken god mode health"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Standard Brain",
+    "keywords": "original menu single player"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Friendly Animals at Camp",
+    "keywords": "bear cougar animals attack"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Protect Harmless Animals",
+    "keywords": "animals hurt attack"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Grant Holiday Dinner Achievement",
+    "keywords": "steam achievement animals"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Enemies Attack",
+    "keywords": "enemy combat peaceful"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Enemy Health",
+    "keywords": "difficulty combat bosses"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Enemy Speed",
+    "keywords": "difficulty combat movement"
+  },
+  {
+    "tab": "gameplay",
+    "title": "One-Hit KO",
+    "keywords": "difficulty death knock out"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Original Meat Circus",
+    "keywords": "difficulty level knives water"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Narrative Combat",
+    "keywords": "difficulty easy story damage"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Gravity",
+    "keywords": "jump fall low gravity"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Player Speed",
+    "keywords": "run movement fast slow"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Player Size",
+    "keywords": "scale large small"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Unlock All Abilities",
+    "keywords": "psi powers cheats"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Unlock All Items",
+    "keywords": "inventory shop cheats"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Damage Taken",
+    "keywords": "health invincibility difficulty"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Regenerate Health",
+    "keywords": "healing recovery"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Unlimited Lives",
+    "keywords": "life respawn"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Unlimited PSI Blast and Confusion",
+    "keywords": "ammo powers ammunition"
+  },
+  {
+    "tab": "gameplay",
+    "title": "Disable Camera Shake",
+    "keywords": "motion sickness screen shake"
+  },
+  {
+    "tab": "fixes",
+    "title": "Fix Known Bugs",
+    "keywords": "repair workaround"
+  },
+  {
+    "tab": "fixes",
+    "title": "Raz Speaks His Own Lines",
+    "keywords": "dialogue voice milkman loboto"
+  },
+  {
+    "tab": "fixes",
+    "title": "Boyd's Missing Replies",
+    "keywords": "dialogue hedge trimmers bracelet"
+  },
+  {
+    "tab": "fixes",
+    "title": "Fred's Missing Comments",
+    "keywords": "dialogue gnome teddy bear gurney"
+  },
+  {
+    "tab": "fixes",
+    "title": "Butcher's Leftover Flames",
+    "keywords": "cleaver fire"
+  },
+  {
+    "tab": "fixes",
+    "title": "Start Menu Camera",
+    "keywords": "brain opening camera"
+  },
+  {
+    "tab": "launch",
+    "title": "Game Version",
+    "keywords": "engine recomp original native"
+  },
+  {
+    "tab": "launch",
+    "title": "Game Folder",
+    "keywords": "installation directory path steam gog"
+  },
+  {
+    "tab": "launch",
+    "title": "Launch Arguments",
+    "keywords": "command line options"
+  },
+  {
+    "tab": "launch",
+    "title": "Reset Settings",
+    "keywords": "defaults recommended restore"
+  },
+  {
+    "tab": "hosting",
+    "title": "Host a Multiplayer Game",
+    "keywords": "server room multiplayer session"
+  },
+  {
+    "tab": "hosting",
+    "title": "Room Password",
+    "keywords": "server lobby private"
+  },
+  {
+    "tab": "hosting",
+    "title": "Game Mode",
+    "keywords": "multiplayer rules mode"
+  },
+  {
+    "tab": "hosting",
+    "title": "Import and Export Rules",
+    "keywords": "json presets configuration"
+  },
+  {
+    "tab": "cut-content",
+    "title": "Museum",
+    "keywords": "visit lodge gallery"
+  },
+  {
+    "tab": "cut-content",
+    "title": "PS2 Disc Image",
+    "keywords": "iso cut content levels"
+  },
+  {
+    "tab": "cut-content",
+    "title": "Xbox Prototypes",
+    "keywords": "december february disc iso levels"
+  }
+]

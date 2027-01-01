@@ -15,6 +15,7 @@ void load(const RecompHost* host);
 
 // Once per frame(1)
 void frame();
+void apply_smart_camera(bool enabled);
 void pace();
 
 // For RecompHost::choose

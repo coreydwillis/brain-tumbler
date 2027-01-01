@@ -1,38 +1,28 @@
 **Update together when playing multiplayer.** Use the same Brain Tumbler version as the host.
 
-**Coming from 2.0.3 or older? Uninstall it first.** On Flatpak, run `flatpak uninstall io.github.coreydwillis.PsychonautsLauncher`. On Windows, uninstall Brain Tumbler, then run the new Setup. On a Mac, replace the app, and on Ubuntu, Debian, Mint or Arch install the new package. Settings start fresh, and co-op stories have to be [moved by hand](https://coreydwillis.github.io/brain-tumbler/docs/troubleshooting.html#two-copies-of-brain-tumbler-or-settings-that-are-gone).
+**Multiplayer requires protocol 13.** Version 2.1.11 cannot play with 2.1.10 or older. Server owners should update to [PsyNet 2.9.0](https://github.com/coreydwillis/psynet-server/releases/tag/v2.9.0) alongside the game.
 
-## Highlights since the last stable release
+## Changes since 2.1.10
 
 ### Launcher and game content
 
-- Detect the original PC CD edition and support backing up and restoring the 1.04 patch.
-- Restore the shared brain after single player and return from Museum exhibits to the lodge, including after quitting to title.
-- Keep a separate punch key available in Web Busters while left click uses the duster.
-- Improve Steam Deck controller prompts and preserve display settings on first launch.
-- Prepare experimental local Xbox prototype levels and a larger Museum gallery from a user-selected prototype. Game files are supplied locally.
+- Preserve standalone Steam Deck display defaults and improve Xbox prototype folder selection.
+- Add a Windows source-checkout helper to verify the official PC CD 1.04 installer, back up original files and recover from a verified backup.
+- Document the animation and sound inventories of the two Xbox prototypes.
+- Record Museum TV channel IDs and validate texture limits before conversion.
 
-### Multiplayer and customization
+### Multiplayer and accessibility
 
-- Reload the current map with a fresh game state when switching from Co-op to another mode.
-- Improve PsyNet host authentication and room join proofs.
-- Add camera shake intensity scaling and Narrative Combat damage tuning for accessibility.
-- Improve host radio handling when a track is unavailable.
-- Spread Battle Royale boundary updates across frames as the zone shrinks.
-- Allow hosts to try Web Busters on additional worlds with host-checked floor placement and fallback to an established map.
-- Improve Milla's matching emote cues.
-- Add mod and game-mode starter projects, local staging, and recoverable pack updates.
-- Prepare local Museum texture pack copies for custom screens while preserving original packs.
-
-### Other improvements from 2.1.9
-
-- Restore the original Meat Circus death-plane behavior and add video pillarboxing support.
-- Add optional audio streaming troubleshooting and independent ambient volume controls.
-- Improve original PC CD documentation and mod pack management.
+- Restore the host's Co-op story for late joiners and reconnects.
+- Improve emote voice choices and animation timing for several characters, including Dogen, Milla and the dancers.
+- Retarget Follow gestures for more character rigs.
+- Show pulsing Hot Potato and frozen-player indicators, and preview the final Battle Royale safe zone.
+- Clear old objective markers before drawing new ones and preserve radio playback observations across unavailable polls.
+- Add the Holiday Dinner achievement toggle and improve macOS Recomp point sprites.
 
 ## Verification
 
-Automated platform checks cover the included changes. Experimental prototype levels, Museum screens, radio playback, Web Busters trial maps, and Steam Deck behavior still need live game or hardware testing. Prototype conversion requires a filesystem that supports hard links.
+Automated checks cover the changes. Live multiplayer appearance, emote timing, physical Steam Deck behavior, Museum playback and PC disc patch installation still need in-game or hardware verification. The PC disc helper requires a source checkout and a user-supplied official installer.
 
 ## Install
 

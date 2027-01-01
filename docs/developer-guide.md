@@ -72,7 +72,11 @@ Recomp is the Windows game translated to C. It loads the library named in `RECOM
 - The game's memory is one 4 GB block, and an address in the Windows game is a place in it. The adapter uses the same addresses as `dll_main.cpp`, and calls the game's functions through Recomp.
 - The game's code can't be patched, because it's compiled. Where the other files do that, Recomp asks: `choose` keeps the world running behind the pause menu, and `can_save` and `keeps_file` protect the player's saves.
 - `src/adapter/recomp_options.cpp` has single player's graphics options, gameplay options and fixes, and the leftover levels. It uses `psytweaks.h`, `psyscene.h` and `psyhud.h`, which the graphics enhancer uses too. In multiplayer only the graphics options run, and the host's rules decide the rest.
-- Recomp's own drawing reads the anti-aliasing, filtering, shadow and blur options. On macOS, Recomp forces shadow resolution to 1x to avoid purple ground from enlarging unrelated render targets. `scripts/check_recomp_options.py` fails when a launcher sends an option that neither uses.
+- Recomp's own drawing reads the anti-aliasing, filtering, shadow and blur options. On macOS, Recomp forces shadow resolution to 1x to avoid purple ground from enlarging unrelated render targets. It also uses 1x blur targets while the bottom-edge purple bar is investigated. This mitigation needs live macOS verification. `scripts/check_recomp_options.py` fails when a launcher sends an option that neither uses.
+- Multiplayer skips the profile menu. The Windows and Recomp adapters apply SmartCamera to the field identified by
+  the SmartCamera entry in GameApp::RefreshGlobalSettings. The Windows scanner requires a unique matching setting
+  reference before writing. Linux applies the native field in its profile sync. Native macOS still needs a verified
+  field location. See #564 for the separate horizontal follow investigation.
 - Recomp draws the overlay as triangles. `triangle_recorder.h` stands in for OpenGL, so `gl_hud_overlay.h` is shared with Linux and macOS.
 - The library is 64-bit, for both kinds of Mac and for Linux. `scripts/build_recomp_library.sh` builds it, checks it and runs `tests/test_recomp_library.c`, which loads it like Recomp does.
 
@@ -144,7 +148,7 @@ The game plays its own effects for your character. Other players are models with
 - `__psycoop_sync_actor_particles` starts particle effects. It runs every frame for each player you can see, and picks effects from the player's animation name and the `kFx` bits in `src/sync/sync_types.h`.
 - `__psycoop_burst_fx` plays one effect class and remembers it. `__psycoop_reap_fx` gives it back when the game says it's done (`bDone`). At most 4 run for each player and 16 in all, and then the oldest makes room.
 - `__psycoop_fx_starts` returns 1 when a move starts, however long it lasts and however often you ask. The game's number for the move, such as `#12`, makes the next one count at once.
-- `__psycoop_hold_fx` keeps an effect going for as long as you call it.
+- `__psycoop_hold_fx` keeps an effect going for as long as you call it. Remote rail effects use the level variant when only one is available. Mixed levels need a surface identifier to choose a variant.
 
 Use the class the game uses for the same move, and play it as often as the game does. Find classes in [scripts.md](game-reference/scripts.md) by searching for `global.effects`. Check which levels have them: Black Velvetopia has its own versions, named `Global.Effects.BVRaz.BV...`. `__psycoop_fx_velvet` swaps them.
 
@@ -188,7 +192,7 @@ Rolling-ball and shield rings follow the remote player while those moves are act
 
 ## Pausing the Player and Taking Input
 
-Emote voice selections live in `src/mods/emote_tables.h`. Use `scripts/audit_emotes.py --game <local game directory>` to review subtitle matches and bank membership. Keep audit output private. The game still needs listening and animation checks.
+Emote voice selections live in `src/mods/emote_tables.h`. Use `scripts/audit_emotes.py --game <local game directory>` to review subtitle matches and bank membership. Keep audit output private. The game still needs listening and animation checks. Use `--check-lengths` with the same command to compare native timeout overrides with local animation headers.
 
 Chat, menus, the emote wheel and some modes stop the player from moving. `locks_controls()` in the overlay says when. `tick_gamemode_effects` then calls the game's `PausePlayerControls`, which is an on/off flag and not a counter.
 

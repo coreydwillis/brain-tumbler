@@ -49,6 +49,7 @@ struct Game final : EngineAdapter {
     std::vector<std::string> objective_pings;
     std::string locked;            // the last map lock sent
     std::vector<std::string> frozen_calls;
+    std::vector<std::string> bomb_calls;
     std::vector<std::string> ghosts; // who was sent as out
     std::string elim_rule;
     std::string push_only;
@@ -88,6 +89,7 @@ struct Game final : EngineAdapter {
         if (code == "__psycoop_fresh_story = 1") mode_reload_requested = true;
         if (code.find("__psycoop_locked_map = ") == 0) locked = code;
         if (code.find("__psycoop_set_frozen(") != std::string::npos) frozen_calls.push_back(code);
+        if (code.find("__psycoop_set_local_bomb(") != std::string::npos) bomb_calls.push_back(code);
         if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);
         if (code.find("__psycoop_elim_rule = ") == 0) elim_rule = code;
         if (code.find("__psycoop_push_only = ") == 0) push_only = code;
@@ -208,6 +210,21 @@ void test_roles_and_ties(Lobby& lobby) {
     gm.tick(host, 2.1f);
     gm.tick(host, 0.1f);
     REQUIRE(lobby.flag(2, "isSeeker") && !lobby.flag(1, "isSeeker") && !lobby.flag(0, "isSeeker"));
+    GameModeFxState fx{};
+    auto& local = host.session().player_sync_table(0);
+    local.set("isSeeker", true);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(fx.local_bomb_marker && lobby.game[0].bomb_calls.back().find("__psycoop_set_local_bomb(1)") != std::string::npos);
+    local.set("isSeeker", false);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(!fx.local_bomb_marker && lobby.game[0].bomb_calls.back().find("__psycoop_set_local_bomb(0)") != std::string::npos);
+    local.set("isSeeker", true);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    CoopNetworkManager disconnected;
+    Game disconnected_game;
+    tick_gamemode_effects(disconnected, gm, disconnected_game, fx);
+    REQUIRE(!fx.local_bomb_marker && disconnected_game.bomb_calls.size() == 1);
+    local.set("isSeeker", false);
 
     gm.start_psychic_crown(host, nullptr, "", 60.0f, 500);
     const float x = lobby.coordinate("crownX"), z = lobby.coordinate("crownZ");
@@ -933,11 +950,18 @@ void test_chasing_modes(Lobby& lobby) {
         host.session().player_sync_table(1).set("isCaught", true);
         held(0);
         REQUIRE(fx[0].frozen_mask == (std::uint32_t{1} << 1));
+        auto& local_state = host.session().player_sync_table(0);
+        local_state.set("isSeeker", false);
+        local_state.set("isCaught", true);
+        held(0);
+        REQUIRE(fx[0].local_frozen_marker && calls.back().find("[-1]=1,") != std::string::npos);
         GameModeFxState disconnected_fx = fx[0];
         CoopNetworkManager disconnected;
         Game disconnected_game;
         tick_gamemode_effects(disconnected, gm, disconnected_game, disconnected_fx);
-        REQUIRE(disconnected_fx.frozen_mask == 0 && disconnected_game.frozen_calls.size() == 1);
+        REQUIRE(disconnected_fx.frozen_mask == 0 && !disconnected_fx.local_frozen_marker && disconnected_game.frozen_calls.size() == 1);
+        local_state.set("isSeeker", true);
+        local_state.set("isCaught", false);
         REQUIRE(disconnected_game.frozen_calls.back().find("__psycoop_set_frozen({})") != std::string::npos);
         // Runners who all leave don't win
         for (int i = 1; i < 4; ++i) lobby.game[i].level = "MMI1";
@@ -995,10 +1019,22 @@ void test_royale_zone_surface() {
     lobby.run(12);
     auto panel = build_mode_hud_panel(lobby.net[1], gm);
     REQUIRE(panel.role_banner.find("IN SAFE ZONE") == 0 && panel.center_alert.empty());
-    lobby.place(1, zx + radius + 100.0f, zz);
+    const auto center_edge = std::to_string(static_cast<int>(std::ceil(radius / 100.0))) + "m TO EDGE";
+    REQUIRE(panel.role_banner.find(center_edge) != std::string::npos);
+    REQUIRE(panel.progress_label.find("IN FINAL ZONE") != std::string::npos);
+    lobby.net[1].session().global_sync_table().set("brHits", std::int64_t{3});
+    lobby.net[1].session().player_sync_table(1).set("hitsLeft", std::int64_t{3});
+    panel = build_mode_hud_panel(lobby.net[1], gm);
+    REQUIRE(panel.role_banner.find("3 HITS LEFT") == 0 && panel.role_banner.find(center_edge) != std::string::npos);
+    lobby.net[1].session().global_sync_table().set("brHits", std::int64_t{0});
+    lobby.place(1, zx + radius + 125.0f, zz);
     lobby.run(12);
     panel = build_mode_hud_panel(lobby.net[1], gm);
-    REQUIRE(panel.role_banner.find("OUTSIDE STORM") == 0);
+    REQUIRE(panel.role_banner.find("OUTSIDE SAFE ZONE") == 0);
+    REQUIRE(panel.role_banner.find("2m TO EDGE") != std::string::npos);
+    const double final_radius = lobby.coordinate("brZoneEnd");
+    const auto final_distance = std::to_string(static_cast<int>(std::ceil((radius + 125.0 - final_radius) / 100.0)));
+    REQUIRE(panel.progress_label.find(final_distance + "m TO FINAL ZONE") != std::string::npos);
     REQUIRE(panel.center_alert.find("PSYCHIC STORM") != std::string::npos);
     lobby.place(1, zx, zz);
     lobby.run(12);

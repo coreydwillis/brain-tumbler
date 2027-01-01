@@ -1600,14 +1600,16 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             panel.progress_label = "DROP " + std::to_string(timer) + "s";
         } else if (rs == RoundState::Active) {
             bool outside_storm = false;
-            int dist_m = 0;
-            if (net.has_player_state(me_idx)) {
+            double dist = 0.0;
+            int edge_m = 0;
+            const bool has_position = net.has_player_state(me_idx);
+            if (has_position) {
                 const auto& ps = net.latest_player_state(me_idx);
                 const double dx = ps.position.x - zx;
                 const double dz = ps.position.z - zz;
-                const double dist = std::sqrt(dx * dx + dz * dz);
-                dist_m = static_cast<int>(dist / 100.0);
+                dist = std::sqrt(dx * dx + dz * dz);
                 outside_storm = (dist > zrad);
+                edge_m = static_cast<int>(std::ceil(std::abs(dist - zrad) / 100.0));
             }
             const int rad_m = std::max(1, static_cast<int>(zrad / 100.0));
             panel.accent = me_caught ? ModeHudAccent::Red : (outside_storm ? ModeHudAccent::Red : ModeHudAccent::Gold);
@@ -1626,16 +1628,23 @@ inline ModeHudPanel build_mode_hud_base(const CoopNetworkManager& net, const Gam
             const double zstart = read_sync_double(gst, "brZoneStart", 2800.0);
             panel.progress_fraction = std::clamp(static_cast<float>((zrad - zend) / std::max(1.0, zstart - zend)), 0.0f, 1.0f);
             panel.progress_label = "SAFE ZONE " + std::to_string(rad_m) + "m";
+            if (has_position && zend > 0.0) {
+                panel.progress_label += dist <= zend
+                    ? "  |  IN FINAL ZONE"
+                    : "  |  " + std::to_string(static_cast<int>(std::ceil((dist - zend) / 100.0))) + "m TO FINAL ZONE";
+            }
             if (me_caught) {
                 panel.role_banner = out_banner("OUT! FLY AROUND AS A FIGMENT, OR /spectate");
             } else if (outside_storm) {
-                panel.role_banner = "OUTSIDE STORM (" + std::to_string(dist_m) + "m)! RUN TO GOLDEN BEACON!";
+                panel.role_banner = "OUTSIDE SAFE ZONE (" + std::to_string(edge_m) + "m TO EDGE) - RUN TO GOLDEN BEACON!";
                 panel.center_alert = "WARNING: PSYCHIC STORM! GET INSIDE THE SAFE ZONE!";
             } else if (hits > 0) {
                 const std::int64_t left = read_sync_int(net.session().player_sync_table(me_idx), "hitsLeft", hits);
                 panel.role_banner = std::to_string(left) + (left == 1 ? " HIT LEFT. DON'T GET HIT!" : " HITS LEFT") + "  [LMB/RMB] BATTLE RIVALS!";
+                if (has_position) panel.role_banner += "  |  " + std::to_string(edge_m) + "m TO EDGE";
             } else {
-                panel.role_banner = "IN SAFE ZONE (" + std::to_string(dist_m) + "m) - [LMB/RMB] BATTLE RIVALS!";
+                panel.role_banner = has_position ? "IN SAFE ZONE (" + std::to_string(edge_m) + "m TO EDGE) - [LMB/RMB] BATTLE RIVALS!"
+                                                 : "SAFE ZONE - [LMB/RMB] BATTLE RIVALS!";
             }
         } else {
             panel.accent = ModeHudAccent::Gold;
@@ -2067,6 +2076,8 @@ struct GameModeFxState {
     std::int64_t last_radio_state = 0;
     std::string last_radio_level;
     std::uint32_t frozen_mask = 0;
+    bool local_frozen_marker = false;
+    bool local_bomb_marker = false;
     bool radio_seen_playing = false;
     std::uint64_t radio_failed_tracks = 0;
     std::int64_t radio_retry_state = 0;
@@ -2291,9 +2302,14 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             fx.radio_retry_state = 0;
             adapter.execute_game_lua("if __psycoop_radio_snd and __psycoop_radio_inst and StopSoundInstance then StopSoundInstance(__psycoop_radio_snd, __psycoop_radio_inst) end __psycoop_radio_inst = nil __psycoop_radio_snd = nil");
         }
-        if (fx.frozen_mask) {
+        if (fx.frozen_mask || fx.local_frozen_marker) {
             fx.frozen_mask = 0;
+            fx.local_frozen_marker = false;
             adapter.execute_game_lua("if __psycoop_set_frozen then __psycoop_set_frozen({}) end");
+        }
+        if (fx.local_bomb_marker) {
+            fx.local_bomb_marker = false;
+            adapter.execute_game_lua("if __psycoop_set_local_bomb then __psycoop_set_local_bomb(0) end");
         }
         if (fx.br_zone_active) {
             fx.br_zone_active = false;
@@ -3008,6 +3024,13 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
                                         (show_aura ? RemotePuppetRole::Seeker : RemotePuppetRole::None)))));
     }
 
+    const bool local_bomb = mode == GameMode::HotPotato && rs == RoundState::Active && me_seeker;
+    if (local_bomb != fx.local_bomb_marker || (local_bomb && fx.resync_tick_counter == 0)) {
+        adapter.execute_game_lua(local_bomb ? "if __psycoop_set_local_bomb then __psycoop_set_local_bomb(1) end"
+                                            : "if __psycoop_set_local_bomb then __psycoop_set_local_bomb(0) end");
+        fx.local_bomb_marker = local_bomb;
+    }
+
     // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
     // tagger aura so teammates can identify who needs a thaw.
     std::uint32_t frozen = 0;
@@ -3020,13 +3043,17 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
             }
         }
     }
-    if (frozen != fx.frozen_mask || (frozen && fx.resync_tick_counter == 0)) {
+    const bool local_frozen = mode == GameMode::FreezeTag && rs == RoundState::Active && me_caught && !me_seeker;
+    if (frozen != fx.frozen_mask || local_frozen != fx.local_frozen_marker ||
+        ((frozen || local_frozen) && fx.resync_tick_counter == 0)) {
         std::string script = "if __psycoop_set_frozen then __psycoop_set_frozen({";
         for (std::uint8_t i = 0; i < kMaxPlayers; ++i) {
             if (frozen & (std::uint32_t{1} << i)) script += "[" + std::to_string(i) + "]=1,";
         }
+        if (local_frozen) script += "[-1]=1,";
         adapter.execute_game_lua(script + "}) end");
         fx.frozen_mask = frozen;
+        fx.local_frozen_marker = local_frozen;
     }
 
     // 3. Native Psychonauts sound effects driven by SyncTable transitions (works on Host + Clients!)
@@ -4438,6 +4465,7 @@ constexpr const char* kSharedLuaHelperChunk1 = R"lua(
 R"lua(    function __psycoop_set_frozen(frozen)
         local old = __psycoop_frozen or {}
         __psycoop_frozen = frozen
+        if old[-1] and not frozen[-1] and __psycoop_clear_role_marker then __psycoop_clear_role_marker(-1) end
         __psycoop_frozen_aura = __psycoop_frozen_aura or {}
         local id, value = next(old, nil)
         while id ~= nil do
@@ -4516,6 +4544,72 @@ R"lua(    function __psycoop_set_frozen(frozen)
         if kind == 2 then SetEntityAuraColor(puppet, 1.0, 0.12, 0.12, alpha)
         else SetEntityAuraColor(puppet, 0.20, 0.75, 1.0, alpha) end
         __psycoop_mode_aura[id] = {puppet = puppet, kind = kind, step = step}
+    end
+
+)lua"
+R"lua(    -- A colored thought bubble marks the players who matter in these modes.
+    -- Reuse it while the role lasts and hide it for photos or when the player is out.
+    function __psycoop_clear_role_marker(id)
+        local marker = __psycoop_role_markers and __psycoop_role_markers[id]
+        if marker then
+            __psycoop_safe_kill(marker.ent)
+            __psycoop_role_markers[id] = nil
+        end
+    end
+
+    function __psycoop_tick_role_marker(id, x, y, z)
+        __psycoop_role_markers = __psycoop_role_markers or {}
+        local marker = __psycoop_role_markers[id]
+        local role = (__psycoop_puppet_seeker and __psycoop_puppet_seeker[id]) or 0
+        local frozen = __psycoop_frozen and __psycoop_frozen[id] == 1
+        local ghost = (__psycoop_puppet_ghost and __psycoop_puppet_ghost[id]) or 0
+        -- HuntSeeker is only assigned when Censor disguises are disabled.
+        local kind = role == 3 and 3 or (role == 2 and 2 or (frozen and role == 0 and 1 or 0))
+        if id == -2 and __psycoop_local_bomb then kind = 2 end
+        if ghost ~= 0 or (__psycoop_photo_mode or 0) == 1 then kind = 0 end
+        if marker and IsDead and IsDead(marker.ent) == 1 then
+            __psycoop_role_markers[id] = nil
+            marker = nil
+        end
+        if kind == 0 then
+            if marker and marker.kind ~= 0 then
+                __psycoop_set_ent_visible(marker.ent, 0)
+                marker.kind = 0
+            end
+            return
+        end
+        if not marker and __psycoop_spawn_fx_prop then
+            local ent = __psycoop_spawn_fx_prop('PsyCoopRoleMarker_' .. id, 'characters/thoughtbubble.plb')
+            if ent then
+                if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0.05, 1) end
+                marker = {ent = ent, kind = 0}
+                __psycoop_role_markers[id] = marker
+            end
+        end
+        if not marker then return end
+        if marker.kind ~= kind then
+            if EnableAuras then EnableAuras(1) end
+            if SetEntityAuraColor then
+                if kind == 2 then SetEntityAuraColor(marker.ent, 1.0, 0.12, 0.12, 1.0)
+                elseif kind == 3 then SetEntityAuraColor(marker.ent, 1.0, 0.48, 0.12, 1.0)
+                else SetEntityAuraColor(marker.ent, 0.20, 0.75, 1.0, 1.0) end
+            end
+            __psycoop_set_ent_visible(marker.ent, 1)
+            marker.kind = kind
+            marker.step = nil
+        end
+        -- Pulse the bomb marker at a frame-rate independent pace.
+        if kind == 2 and SetEntityAuraColor and floor and __psycoop_fx_now then
+            local t = __psycoop_fx_now() * 2
+            local phase = t - floor(t)
+            local wave = phase < 0.5 and phase * 2 or (1 - phase) * 2
+            local step = floor(wave * 8 + 0.5)
+            if marker.step ~= step then
+                SetEntityAuraColor(marker.ent, 1.0, 0.12, 0.12, 0.55 + step * 0.05625)
+                marker.step = step
+            end
+        end
+        if SetPosition then SetPosition(marker.ent, x, y + 235, z) end
     end
 
     function __psycoop_hud_msg(text)
@@ -4615,10 +4709,41 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         end
     end
 
+    -- Slot -2 is reserved for the local Hot Potato holder.
+    function __psycoop_set_local_bomb(active)
+        __psycoop_local_bomb = active == 1
+        if not __psycoop_local_bomb and __psycoop_clear_role_marker then __psycoop_clear_role_marker(-2) end
+    end
+
+    function __psycoop_tick_local_bomb_marker()
+        local player = Global and Global.player
+        if __psycoop_local_bomb and player and GetPosition and (not IsDead or IsDead(player) ~= 1)
+           and __psycoop_tick_role_marker then
+            local x, y, z = GetPosition(player)
+            if x and y and z then __psycoop_tick_role_marker(-2, x, y, z) end
+        elseif __psycoop_clear_role_marker then
+            __psycoop_clear_role_marker(-2)
+        end
+    end
+
+    -- Slot -1 is reserved for the local player's Freeze Tag marker.
+    function __psycoop_tick_local_frozen_marker()
+        local player = Global and Global.player
+        if __psycoop_frozen and __psycoop_frozen[-1] == 1 and player and GetPosition
+           and (not IsDead or IsDead(player) ~= 1) and __psycoop_tick_role_marker then
+            local x, y, z = GetPosition(player)
+            if x and y and z then __psycoop_tick_role_marker(-1, x, y, z) end
+        elseif __psycoop_clear_role_marker then
+            __psycoop_clear_role_marker(-1)
+        end
+    end
+
     function __psycoop_tick_pings()
         if __psycoop_tick_lava then __psycoop_tick_lava() end
         if __psycoop_tick_br_zone then __psycoop_tick_br_zone() end
         if __psycoop_tick_ring then __psycoop_tick_ring() end
+        if __psycoop_tick_local_frozen_marker then __psycoop_tick_local_frozen_marker() end
+        if __psycoop_tick_local_bomb_marker then __psycoop_tick_local_bomb_marker() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
         if __psycoop_tick_talk then __psycoop_tick_talk() end
@@ -5512,9 +5637,14 @@ R"lua(            if (not fist) or (IsDead and IsDead(fist) == 1) then
                 end
             end
         end
+        -- The water hop identifies the surface directly. Ordinary landings do not.
+        if __psycoop_fx_starts(key, "waterhop", strfind(a, "hop_water", 1, 1), seq) == 1 then
+            __psycoop_burst_fx('Global.Effects.SplashFX', x, y + 5, z, ry, key)
+        end
         if __psycoop_sync_actor_particles then
             __psycoop_sync_actor_particles(key, actor, x, y, z, rx, ry, rz, a, seq, f, step)
         end
+        if __psycoop_sync_rail_fx then __psycoop_sync_rail_fx(key, x, y, z, ry, a) end
     end
 
     -- Host / Area-Host NPC & Enemy Movement + Animation Sync
@@ -6344,6 +6474,7 @@ R"lua(    function __psycoop_put_count(stats, key, n, add)
             __psycoop_lava_y = nil
             __psycoop_br_zone = nil
             __psycoop_br_zone_ent = nil
+            __psycoop_br_storm_ent = nil
             __psycoop_br_final_ent = nil
             __psycoop_br_final_radius = nil
             __psycoop_ring_ents = {}
@@ -6618,6 +6749,7 @@ constexpr const char* kSharedLuaHelperChunk3 = R"lua(
 R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fxFlags)
         local puppet = __psycoop_puppets[id]
         if (not puppet) or (IsDead and IsDead(puppet) == 1) then
+            if __psycoop_clear_role_marker then __psycoop_clear_role_marker(id) end
             if __psycoop_frozen_aura then __psycoop_frozen_aura[id] = nil end
             if __psycoop_mode_aura then __psycoop_mode_aura[id] = nil end
             __psycoop_puppets[id] = nil
@@ -6764,6 +6896,7 @@ R"lua(    function __psycoop_update_puppet(id, x, y, z, rx, ry, rz, animName, fx
         __psycoop_sync_actor_fx(pkey, puppet, ax, ay, az, rx, ry, rz, animName, __psycoop_puppet_seeker[id] or 0, fxf, __psycoop_frozen and __psycoop_frozen[id] == 1)
         if __psycoop_apply_frozen_aura then __psycoop_apply_frozen_aura(id, puppet) end
         if __psycoop_tick_mode_aura then __psycoop_tick_mode_aura(id, puppet) end
+        if __psycoop_tick_role_marker then __psycoop_tick_role_marker(id, ax, ay, az) end
         if __psycoop_check_friendly_fire then
             __psycoop_check_friendly_fire(id, x, y, z, ry, animName)
         end
@@ -6875,6 +7008,7 @@ R"lua(                    __psycoop_puppet_djump_seq[id] = p_asig
     end
 
     function __psycoop_despawn_puppet(id)
+        if __psycoop_clear_role_marker then __psycoop_clear_role_marker(id) end
         __psycoop_cleanup_actor_fx("p" .. id)
         if __psycoop_clear_enemy_target_slot then
             __psycoop_clear_enemy_target_slot(id)
@@ -8612,6 +8746,38 @@ R"lua(                    if __psycoop_try_enter_downed(self, scaled) == 1 then 
 
 // Short effects around players, such as the shockwave of a slam. Each is an object of the game's own effect class.
 constexpr const char* kSharedLuaHelperChunkFx = R"lua(
+    function __psycoop_sync_rail_fx(key, x, y, z, ry, a)
+        if strfind(a, "railslide", 1, 1) then
+            local rail_fx = __psycoop_rail_fx(__psycoop_level)
+            if rail_fx then __psycoop_hold_fx(key, "rail", rail_fx, x, y + 5, z, ry) end
+        end
+    end
+
+    -- Only use a rail effect when the level provides exactly one variant.
+    -- The remote animation does not identify the surface of the rail.
+    function __psycoop_rail_fx(level)
+        if not strfind or type(level) ~= "string" or level == "" then return nil end
+        local needle = " " .. level .. " "
+        local found = nil
+        if strfind(" ASUP BBA1 BBA2 BBLT BVRB CAKC CAKC_NIGHT CARE CARE_NIGHT LLLL MCTC MIFL MILL MMI2 ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideMetalFX"
+        end
+        if strfind(" CABH CABH_NIGHT CAGP CAGP_NIGHT CAKC CAKC_NIGHT CALI CALI_NIGHT CAMA CAMA_NIGHT CARE CARE_NIGHT LLLL THCW THMS WWMA ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideWoodFX"
+        end
+        if strfind(" LOMA MMI1 MMI2 ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideElectroFX"
+        end
+        if strfind(" SACU ", needle, 1, 1) then
+            if found then return nil end
+            found = "Global.Effects.RailSlideSACUFX"
+        end
+        return found
+    end
+
     if __psycoop_fx_live == nil then __psycoop_fx_live = {} end    -- what's playing now, in places 1 to 16
     if __psycoop_fx_moves == nil then __psycoop_fx_moves = {} end  -- the moves each player is in the middle of
     if __psycoop_fx_clock == nil then __psycoop_fx_clock = {} end
@@ -8625,9 +8791,14 @@ constexpr const char* kSharedLuaHelperChunkFx = R"lua(
     __psycoop_fx_endless['Global.Effects.FireStartFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.DusterEndFX'] = 0.25
     __psycoop_fx_endless['Global.Effects.ConfusionBombFX'] = 1.0
+    __psycoop_fx_endless['Global.Effects.RailSlideMetalFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.RailSlideWoodFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.RailSlideElectroFX'] = 0.25
+    __psycoop_fx_endless['Global.Effects.RailSlideSACUFX'] = 0.25
 
     -- Black Velvetopia has its own versions of these, and not the others
     __psycoop_fx_velvet = {}
+    __psycoop_fx_velvet['Global.Effects.SplashFX'] = 'Global.Effects.BVRaz.BVSplashFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombFX'] = 'Global.Effects.BVRaz.BVPalmBombFX'
     __psycoop_fx_velvet['Global.Effects.PalmBombSuperFX'] = 'Global.Effects.BVRaz.BVPalmBombSuperFX'
     __psycoop_fx_velvet['Global.Effects.MeleeCraneFX'] = 'Global.Effects.BVRaz.BVMeleeCraneFX'
@@ -9793,11 +9964,51 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         __psycoop_br_zone = {x = x, y = y, z = z, r = radius, final_r = final_radius, ttl = 240}
     end
 
+    -- A small warning around the local player while outside the safe zone.
+    function __psycoop_tick_br_storm(zone)
+        local ent = __psycoop_br_storm_ent
+        if ent and IsDead and IsDead(ent) == 1 then
+            ent = nil
+            __psycoop_br_storm_ent = nil
+        end
+        local player = Global and Global.player
+        local x, y, z
+        if player and GetPosition and (__psycoop_photo_mode or 0) ~= 1 and (__psycoop_ghost_state or 0) == 0
+           and (not IsDead or IsDead(player) ~= 1) then
+            x, y, z = GetPosition(player)
+        end
+        local outside = x and y and z and (x - zone.x) * (x - zone.x) + (z - zone.z) * (z - zone.z) > zone.r * zone.r
+        if not outside then
+            if ent then __psycoop_set_ent_visible(ent, 0) end
+            return
+        end
+        if not ent and SetScale and SetPosition and (__psycoop_level_age or 0) >= 30 then
+            ent = __psycoop_spawn_fx_prop('PsyCoopStormWarning', 'characters/thoughtbubble.plb')
+            __psycoop_br_storm_ent = ent
+            if ent then
+                if LoadAnim then LoadAnim(ent, 'anims/thought_bubble/ballstatic.jan', 0, 1) end
+                local cx, cy, cz, ex, ey, ez
+                if GetBoundingBox then cx, cy, cz, ex, ey, ez = GetBoundingBox(ent) end
+                if not ex or ex < 5 or ex > 500 then ex = 60 end
+                if not ey or ey < 5 or ey > 500 then ey = 60 end
+                if not ez or ez < 5 or ez > 500 then ez = 60 end
+                SetScale(ent, 45 / ex, 95 / ey, 45 / ez)
+                if SetEntityColor then SetEntityColor(ent, 1.0, 0.22, 0.08) end
+                if SetEntityAlpha then SetEntityAlpha(ent, 0.22, 0) end
+            end
+        end
+        if ent then
+            SetPosition(ent, x, y + 75, z)
+            __psycoop_set_ent_visible(ent, 1)
+        end
+    end
     function __psycoop_clear_br_zone()
         -- Leave the ring alone if another mode has already taken it over.
         if __psycoop_ring and __psycoop_ring.state == 5 and __psycoop_hide_ring then __psycoop_hide_ring() end
         if __psycoop_br_zone_ent then __psycoop_safe_kill(__psycoop_br_zone_ent) end
         __psycoop_br_zone_ent = nil
+        if __psycoop_br_storm_ent then __psycoop_safe_kill(__psycoop_br_storm_ent) end
+        __psycoop_br_storm_ent = nil
         if __psycoop_br_final_ent then __psycoop_safe_kill(__psycoop_br_final_ent) end
         __psycoop_br_final_ent = nil
         __psycoop_br_final_radius = nil
@@ -9809,6 +10020,7 @@ constexpr const char* kSharedLuaHelperChunkLava = R"lua(
         if not zone then return end
         zone.ttl = __psycoop_countdown(zone.ttl)
         if zone.ttl <= 0 then __psycoop_clear_br_zone() return end
+        __psycoop_tick_br_storm(zone)
         -- The boundary can still be shown if the sphere cannot be spawned.
         if __psycoop_show_ring then __psycoop_show_ring(zone.x, zone.y, zone.z, zone.r, 5) end
         if not SetScale or not SetPosition or (__psycoop_level_age or 0) < 30 then return end
@@ -10870,6 +11082,12 @@ constexpr const char* kSharedLuaHelperChunkRevive = R"lua(
             elseif __psycoop_puppets[id] and __psycoop_puppet_last_x[id] and DisplayText and
                    (__psycoop_local_downed or 0) ~= 1 and (__psycoop_photo_mode or 0) ~= 1 then
                 local text = "[ DOWNED! STAY CLOSE TO REVIVE ]"
+                local x, y, z = __psycoop_puppet_last_x[id], __psycoop_puppet_last_y[id], __psycoop_puppet_last_z[id]
+                if y and z and sqrt then
+                    local dx, dy, dz = lx - x, ly - y, lz - z
+                    local meters = floor(sqrt(dx * dx + dy * dy + dz * dz) / 100 + 0.5)
+                    text = "[ DOWNED! " .. meters .. "m - STAY CLOSE TO REVIVE ]"
+                end
                 if r.by and r.by == __psycoop_local_slot then
                     text = "[ REVIVING " .. __psycoop_revive_bar(r.step) .. " STAY CLOSE ]"
                 elseif r.by then

@@ -58,6 +58,10 @@ CUT_LEVELS=brain_tumbler/native/cut-levels python3 -m unittest tests.test_cut_le
 
 `scripts/test_windows_ui.ps1` builds the launcher, checks every page for cut-off text and uneven gaps at 100% to 200% display scaling, and takes pictures. To look at one scale yourself, start the app with `/scale=1.5`.
 
+### Settings search
+
+Edit `platforms/shared/settings-search.json` to add setting names, categories and common search terms. From the repository root, run `python scripts/sync_settings_search.py` to update the catalogs for all three launchers. The platform parity workflow checks the generated files. Search opens the matching category and leaves setting values unchanged.
+
 ### Problem reports
 
 `brain_tumbler/core/problem-report.json` lists what **Make a Problem Report** takes out and which settings it lists. `core/problem_report.py`, `ProblemReport.cs` and `ProblemReport.swift` read it and do the same steps, so change all three together. When you add a rule, add a made-up example to `tests/problem-report.json`. When you add a setting to `config.json`, add it here too. `tests/test_problem_report.py` runs the examples on each of the three that there's a compiler for (`mcs` or Windows' own `csc`, and `swiftc`).

@@ -1126,7 +1126,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
 
     (void)ensure_cobweb_assets_cached(work_resource_dir, pack_dir);
 
-    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v26";
+    const auto marker = work_resource_dir / "characters" / ".brain_tumbler_cache_v38";
     if (std::filesystem::is_regular_file(marker, ec)) {
         stats.skipped_cached = true;
         stats.writable = true;
@@ -1639,6 +1639,9 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"CAGP.apf", "anims/cougar/attack.jan"},
             {"CAGP.apf", "anims/cougar/damagefront.jan"},
             {"CAGP.apf", "anims/cougar/confusion.jan"},
+            {"", "anims/squirrel/confusion.jan"},
+            {"", "anims/thistles/confusionreaction.jan"},
+            {"", "anims/harpies/harpiesscreamprep.jan"},
             {"BVRB.apf", "anims/bull/idle1.jan"},
             {"BVRB.apf", "anims/bull/run.jan"},
             {"BVRB.apf", "anims/bull/jump.jan"},
@@ -1951,6 +1954,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"", "anims/lungfish/lungfish_shake_out.jan"},
             {"", "anims/lungfish/lungfish_smdam.jan"},
             {"LOCB.apf", "anims/lungfish_citizens/heartattack.jan"},
+            {"", "anims/lungfish_citizens/backaway1.jan"},
             {"", "anims/lungfish_citizens/talkidle1_loop.jan"},
             {"", "anims/lungfish_citizens/zealot_levitate_flycycle.jan"},
             {"LOCB.apf", "anims/lungfish_citizens/zealot_pointl.jan"},
@@ -2114,6 +2118,65 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
             {"anims/denmother/dm_combatidle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/denmother/psycoop_laugh.jan"},
             {"anims/streetpainters/breath.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/streetpainters/psycoop_dance.jan"},
             {"anims/becky/breath_pose01.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/becky/psycoop_dance.jan"},
+            {"anims/bobby/b_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/bobby/psycoop_dance.jan"},
+            {"anims/gloria/gloriatalka.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/gloria/psycoop_dance.jan"},
+            {"anims/fred_bonaparte/bona_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/fred_bonaparte/psycoop_dance.jan"},
+            {"anims/napoleon/nap_stand_game_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/napoleon/psycoop_dance.jan"},
+            {"anims/jasper/breathidle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/jasper/psycoop_dance.jan"},
+            {"anims/phantom/phantom_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/phantom/psycoop_dance.jan"},
+            {"anims/knifethrower/breathe_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/dance01.jan", "anims/knifethrower/psycoop_dance.jan"},
+            {"anims/bobby/b_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/bobby/psycoop_laugh.jan"},
+            {"anims/jasper/breathidle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/jasper/psycoop_laugh.jan"},
+            {"anims/jasper/breathidle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/jasper/psycoop_cower.jan"},
+            {"anims/phantom/phantom_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/phantom/psycoop_laugh.jan"},
+            {"anims/phantom/phantom_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/phantom/psycoop_cower.jan"},
+            {"anims/knifethrower/breathe_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/knifethrower/psycoop_laugh.jan"},
+            {"anims/knifethrower/breathe_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/knifethrower/psycoop_cower.jan"},
+            {"anims/sasha/sasha_idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/sasha/psycoop_laugh.jan"},
+            {"anims/gloria/gloriatalka.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/gloria/psycoop_laugh.jan"},
+            {"anims/gloria/gloriatalka.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/gloria/psycoop_cower.jan"},
+            {"anims/fred_bonaparte/bona_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/fred_bonaparte/psycoop_laugh.jan"},
+            {"anims/fred_bonaparte/bona_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/fred_bonaparte/psycoop_cower.jan"},
+            {"anims/napoleon/nap_stand_game_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/napoleon/psycoop_laugh.jan"},
+            {"anims/janitor/idle1_janitor.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/janitor/psycoop_laugh.jan"},
+            {"anims/janitor/idle1_janitor.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/janitor/psycoop_cower.jan"},
+            {"anims/coach/coach_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/coach/psycoop_laugh.jan"},
+            {"anims/coach/coach_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/coach/psycoop_cower.jan"},
+            {"anims/boyd/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/boyd/psycoop_laugh.jan"},
+            {"anims/boyd/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/boyd/psycoop_cower.jan"},
+            {"anims/lobato/lobatoposea_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/lobato/psycoop_laugh.jan"},
+            {"anims/lobato/lobatoposea_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/lobato/psycoop_cower.jan"},
+            {"anims/edgar_teglee/edgar_generictalk_standinga.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/edgar_teglee/psycoop_laugh.jan"},
+            {"anims/edgar_teglee/edgar_generictalk_standinga.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/edgar_teglee/psycoop_cower.jan"},
+            {"anims/shegore/posea_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/shegore/psycoop_cower.jan"},
+            {"anims/shegore/posea_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/shegore/psycoop_laugh.jan"},
+            {"anims/streetpainters/breath.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/streetpainters/psycoop_cower.jan"},
+            {"anims/streetpainters/breath.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/streetpainters/psycoop_laugh.jan"},
+            {"anims/becky/breath_pose01.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/becky/psycoop_cower.jan"},
+            {"anims/becky/breath_pose01.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/becky/psycoop_laugh.jan"},
+            {"anims/ultracoach/ultracoachbreathe.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/ultracoach/psycoop_cower.jan"},
+            {"anims/ultracoach/ultracoachbreathe.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/ultracoach/psycoop_laugh.jan"},
+            {"anims/denmother/dm_combatidle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/denmother/psycoop_cower.jan"},
+            {"anims/butcher/butcher_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/butcher/psycoop_cower.jan"},
+            {"anims/orderly/ord_pose.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/orderly/psycoop_cower.jan"},
+            {"anims/matador/matador_a_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/matador/psycoop_laugh.jan"},
+            {"anims/matador/matador_a_breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/matador/psycoop_cower.jan"},
+            {"anims/kid_coach/kidcoach_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/kid_coach/psycoop_cower.jan"},
+            {"anims/napoleon/nap_stand_game_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/napoleon/psycoop_cower.jan"},
+            {"anims/milla/meditate.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/milla/psycoop_laugh.jan"},
+            {"anims/milla/meditate.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/milla/psycoop_cower.jan"},
+            {"anims/sasha/sasha_idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/sasha/psycoop_cower.jan"},
+            {"anims/gman/arrestsequence_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/gman/psycoop_laugh.jan"},
+            {"anims/gman/arrestsequence_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/gman/psycoop_cower.jan"},
+            {"anims/luchalibre/cobraidle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/luchalibre/psycoop_laugh.jan"},
+            {"anims/luchalibre/cobraidle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/luchalibre/psycoop_cower.jan"},
+            {"anims/censor1l/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/censor1l/psycoop_laugh.jan"},
+            {"anims/censor1l/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/censor1l/psycoop_cower.jan"},
+            {"anims/censor2l/idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/censor2l/psycoop_laugh.jan"},
+            {"anims/censor2l/idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/censor2l/psycoop_cower.jan"},
+            {"anims/milladancers/dancer_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/laugh01.jan", "anims/milladancers/psycoop_laugh.jan"},
+            {"anims/milladancers/dancer_idle.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/milladancers/psycoop_cower.jan"},
+            {"anims/rainbow_squirts/idle1.jan", "anims/campkids/breathe.jan", "anims/campkids/cower01.jan", "anims/rainbow_squirts/psycoop_cower.jan"},
             // Follow gestures use the same target skeletons as the dance retargets above.
             {"anims/lili/lili_waitcycle.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/lili/psycoop_follow.jan"},
             {"anims/benny/breathe.jan", "anims/campkids/breathe.jan", "anims/campkids/elka_comehere.jan", "anims/benny/psycoop_follow.jan"},
@@ -2228,6 +2291,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "edgarteglee.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "crispenwhitehead.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "becky.plb", ec) &&
+        std::filesystem::is_regular_file(work_resource_dir / "characters" / "sheegor.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "jasper.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "phantom.plb", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "characters" / "denmother.plb", ec) &&
@@ -2296,7 +2360,7 @@ inline CharacterAssetCacheStats ensure_character_assets_cached(const std::filesy
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "denmother" / "psycoop_walk.jan", ec) &&
         std::filesystem::is_regular_file(work_resource_dir / "anims" / "razdad" / "psycoop_walk.jan", ec);
     if (has_meshes && has_anims && anims_copied) {
-        const std::string tag = "brain-tumbler-multiplayer-character-cache-v26\n";
+        const std::string tag = "brain-tumbler-multiplayer-character-cache-v38\n";
         detail::write_file_bytes(marker, reinterpret_cast<const std::uint8_t*>(tag.data()), tag.size());
     }
     return stats;

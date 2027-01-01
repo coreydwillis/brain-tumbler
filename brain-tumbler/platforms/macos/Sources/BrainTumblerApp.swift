@@ -2174,29 +2174,6 @@ enum BrainTumblerScreen {
     case settings
 }
 
-private struct SettingSearchItem: Identifiable {
-    let title: String
-    let tab: LauncherTab
-    let keywords: String
-    var id: String { "\(tab.rawValue):\(title)" }
-
-    static let catalog: [SettingSearchItem] = [
-        .init(title: "Accessibility", tab: .accessibility, keywords: "accessibility accessible invincibility camera invert sensitivity brightness motion blur keyboard controller bindings layout"),
-        .init(title: "Resolution & Fullscreen", tab: .display, keywords: "resolution screen width height fullscreen window"),
-        .init(title: "VSync & Gamma", tab: .display, keywords: "vsync vertical sync gamma brightness"),
-        .init(title: "Show Framerate", tab: .display, keywords: "framerate frame rate fps performance"),
-        .init(title: "Graphics Quality & Enhanced Graphics", tab: .graphics, keywords: "graphics lod draw distance fog anisotropic fov shadows bloom motion blur fsaa fsfx shading"),
-        .init(title: "Camera Behavior & Inversion", tab: .controls, keywords: "camera invert horizontal vertical auto center pitch"),
-        .init(title: "Controller Prompts & Swap A/B", tab: .controls, keywords: "controller gamepad xbox playstation switch prompts rumble deadzone"),
-        .init(title: "Keyboard & Gamepad Bindings", tab: .controls, keywords: "keyboard mouse rebind keys bindings sensitivity"),
-        .init(title: "Gameplay & Cheats", tab: .gameplay, keywords: "cheats gravity speed size health damage lives ammo powers items animals enemies"),
-        .init(title: "Bug Fixes & Workarounds", tab: .fixes, keywords: "fixes raz boyd fred butcher cleaver retina steam overlay"),
-        .init(title: "Game Version (Recomp or Original)", tab: .launch, keywords: "engine recomp original native rosetta intel apple silicon metal arm64 gog installer windows launch arguments folder reset"),
-        .init(title: "Hosting a Multiplayer Game", tab: .hosting, keywords: "hosting multiplayer room password port rules import export json"),
-        .init(title: "Levels From the PS2 Disc", tab: .cutContent, keywords: "cut content unused leftover level ps2 disc image iso"),
-    ]
-}
-
 struct ContentView: View {
     private let displayInfo = MacDisplayModes.buildOptions()
 
@@ -2629,48 +2606,66 @@ struct ContentView: View {
     }
 
     private var filteredSearchItems: [SettingSearchItem] {
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return [] }
-        return SettingSearchItem.catalog.filter {
-            $0.title.lowercased().contains(q) || $0.keywords.lowercased().contains(q)
+        SettingsSearch.find(searchQuery)
+    }
+
+    private func openSearchResult(_ item: SettingSearchItem) {
+        if let tab = LauncherTab.allCases.first(where: {
+            $0.rawValue.lowercased().replacingOccurrences(of: " ", with: "-") == item.tab
+        }) {
+            activeTab = tab
         }
+        searchQuery = ""
     }
 
     private var sidebar: some View {
         VStack(spacing: 6) {
-            TextField("Find a setting…", text: $searchQuery)
-                .textFieldStyle(.roundedBorder)
-                .padding(.bottom, 6)
-
-            if !filteredSearchItems.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(filteredSearchItems) { item in
-                        Button {
-                            activeTab = item.tab
-                            searchQuery = ""
-                        } label: {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .lineLimit(1)
-                                Text(item.tab.rawValue)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
-                        }
-                        .buttonStyle(.plain)
+            HStack(spacing: 4) {
+                TextField("Find a setting…", text: $searchQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search settings")
+                    .onSubmit {
+                        if let first = filteredSearchItems.first { openSearchResult(first) }
                     }
+                    .onExitCommand { searchQuery = "" }
+                if !searchQuery.isEmpty {
+                    Button { searchQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Clear search")
                 }
-                .padding(.bottom, 6)
+            }
+            if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if filteredSearchItems.isEmpty {
+                    Text("No settings found")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(filteredSearchItems) { item in
+                                Button { openSearchResult(item) } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.title).font(.system(size: 12, weight: .medium))
+                                        Text(item.tab.replacingOccurrences(of: "-", with: " ").capitalized)
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(8)
+                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 230)
+                }
                 Divider()
             }
 
             ForEach(LauncherTab.allCases) { tab in
                 Button {
+                    searchQuery = ""
                     activeTab = tab
                 } label: {
                     HStack(spacing: 12) {
@@ -3038,6 +3033,8 @@ struct ContentView: View {
                 Text("4x").tag(4)
                 Text("8x").tag(8)
             }
+            Text("Recomp on macOS uses Default (1x) while the purple bar is investigated. Your selection is kept for other engines.")
+                .font(.caption)
             Picker("Character Shadow Resolution", selection: $enhancedGraphics.shadow_resolution) {
                 Text("Default (1x)").tag(1)
                 Text("2x (256 / 128)").tag(2)

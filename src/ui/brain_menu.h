@@ -571,13 +571,13 @@ private:
     enum class State { Idle, Connecting, Jumping, Entering };
     enum class Panel { None, HostStart, Stories, StoryCopies, HostMode, Host, Modes, Worlds, Rules, JoinOnline, JoinLocal, Rooms, Room, Typing, Profile, Characters, Options, Servers, Help, HelpPage };
     // What the Typing panel is for
-    enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode, JoinPassword };
+    enum class Field { Code, Name, RoomName, Password, Port, Server, Search, RoomCode, JoinPassword, CharacterSearch };
     enum class Action {
         QuickCoop, PickStory, OpenCopies, PickCopy, OpenStories, OpenModes, OpenAdvanced, StartQuick, StartHost, CycleMode, CycleWorld, PickMode, PickWorld, ToggleStory, CycleWho, EditRoomName,
         EditPassword, ToggleInvitePassword, OpenRules, StepRule, OpenCharacters, OpenOptions, ToggleCutsceneCharacter, ToggleOption, StepMenuPlayers, StepUiScale, StepLook, EditPort, EditServer,
         OpenServers, PickServer, EditRoomCode, OpenRooms, JoinSaved, JoinRoom, CheckRoom,
         OpenHelp, OpenHelpPage, SwitchServerList, TypeCode, Search, CycleShow, CycleSort, JoinOnline,
-        JoinLan, EditName, PickCharacter, Back
+        JoinLan, EditName, PickCharacter, ClearCharacterSearch, Back
     };
     static constexpr int kFirstGameRow = 1; // both Join lists: right after Switch to Local or Online Games
     int game_rows() const { return static_cast<int>(panel_ == Panel::JoinOnline ? visible_online().size() : lan_games_.size()); }
@@ -888,13 +888,15 @@ private:
                 out.push_back({all[i].display_name, all[i].short_name == cfg_.character ? "PICKED" : "",
                                Action::PickCharacter, i});
             }
+            if (out.empty()) out.push_back({"No matches - clear search", "", Action::ClearCharacterSearch});
         }
         return out;
     }
 
     void handle_keys(const OverlayKeySnapshot& keys, float dt, EngineAdapter& adapter) {
         // Enter and A confirm typed text. In lists, Space and a left click pick too.
-        const bool list_pick = panel_ != Panel::Typing && (pressed(keys.space, prev_.space) || keys.mouse.clicked);
+        const bool list_pick = panel_ != Panel::Typing && (keys.mouse.clicked ||
+            (panel_ != Panel::Characters && pressed(keys.space, prev_.space)));
         ScreenKeyboard::Result pad_typed;
         const bool pad_types = panel_ == Panel::Typing && hints_.pad();
         if (pad_types) pad_typed = keyboard_.tick(keys.pad, prev_.pad, dt);
@@ -918,13 +920,45 @@ private:
             return;
         }
 
+        if (panel_ == Panel::Characters) {
+            if (back && !character_search_.empty()) {
+                const auto selected_character = current_character_row();
+                character_search_.clear();
+                restore_character_row(selected_character);
+                return;
+            }
+            if ((keys.pad & ~prev_.pad & kPadX) != 0) {
+                start_typing(Field::CharacterSearch, character_search_);
+                return;
+            }
+            std::string next_search = character_search_;
+            if (!keys.alt) {
+                if (repeat(keys.backspace, prev_.backspace, dt, backspace_sec_) && !next_search.empty())
+                    next_search.pop_back();
+                for (char c : typed_characters(keys, prev_)) {
+                    if (next_search.size() < 48) next_search.push_back(c);
+                }
+            }
+            if (next_search != character_search_) {
+                const auto selected_character = current_character_row();
+                character_search_ = std::move(next_search);
+                restore_character_row(selected_character);
+                return;
+            }
+        }
         const std::vector<Row> list = rows();
         const int total = static_cast<int>(list.size());
         selected_ = std::clamp(selected_, 0, total - 1);
-        const bool up = repeat(keys.nav_up(), prev_.nav_up(), dt, up_sec_) || keys.mouse.scroll < 0;
-        const bool down = repeat(keys.nav_down(), prev_.nav_down(), dt, down_sec_) || keys.mouse.scroll > 0;
-        const bool left = pressed(keys.nav_left(), prev_.nav_left());
-        const bool right = pressed(keys.nav_right(), prev_.nav_right());
+        // In the character picker, letters belong to the search, including WASD.
+        const bool search = panel_ == Panel::Characters;
+        const auto up_key = [search](const OverlayKeySnapshot& k) { return search ? k.up || (k.pad & kPadUp) != 0 : k.nav_up(); };
+        const auto down_key = [search](const OverlayKeySnapshot& k) { return search ? k.down || (k.pad & kPadDown) != 0 : k.nav_down(); };
+        const auto left_key = [search](const OverlayKeySnapshot& k) { return search ? k.left || (k.pad & kPadLeft) != 0 : k.nav_left(); };
+        const auto right_key = [search](const OverlayKeySnapshot& k) { return search ? k.right || (k.pad & kPadRight) != 0 : k.nav_right(); };
+        const bool up = repeat(up_key(keys), up_key(prev_), dt, up_sec_) || keys.mouse.scroll < 0;
+        const bool down = repeat(down_key(keys), down_key(prev_), dt, down_sec_) || keys.mouse.scroll > 0;
+        const bool left = pressed(left_key(keys), left_key(prev_));
+        const bool right = pressed(right_key(keys), right_key(prev_));
         const bool favorite = pressed(keys.letters['f' - 'a'], prev_.letters['f' - 'a']) || (keys.pad & ~prev_.pad & kPadY) != 0;
         const Row& row = list[static_cast<std::size_t>(selected_)];
         const bool erase = pressed(keys.letters['x' - 'a'], prev_.letters['x' - 'a']) || (keys.pad & ~prev_.pad & kPadX) != 0;
@@ -1221,13 +1255,38 @@ private:
             for (std::size_t i = 0; i < all.size(); ++i) if (all[i].short_name == name) add(i);
         }
         for (const std::size_t i : CharacterRegistry::by_group()) add(i);
+        if (!character_search_.empty()) {
+            out.erase(std::remove_if(out.begin(), out.end(), [&](std::size_t i) {
+                return !character_matches_search(all[i], character_search_);
+            }), out.end());
+        }
         return out;
+    }
+    std::optional<std::size_t> current_character_row() const {
+        const auto list = character_rows();
+        if (selected_ < 0 || static_cast<std::size_t>(selected_) >= list.size()) return std::nullopt;
+        return list[static_cast<std::size_t>(selected_)];
+    }
+    void restore_character_row(std::optional<std::size_t> character) {
+        selected_ = 0;
+        if (!character) return;
+        const auto list = character_rows();
+        const auto found = std::find(list.begin(), list.end(), *character);
+        if (found != list.end()) selected_ = static_cast<int>(found - list.begin());
     }
     std::vector<std::string> character_titles() const {
         const std::vector<std::size_t> list = character_rows();
         const auto& all = CharacterRegistry::builtins();
         std::vector<std::string> out(list.size());
-        if (list.empty()) return out;
+        if (list.empty()) return {"SEARCH"};
+        if (!character_search_.empty()) {
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const auto group = CharacterRegistry::group_of(all[list[i]].id);
+                if (i == 0 || group != CharacterRegistry::group_of(all[list[i - 1]].id))
+                    out[i] = CharacterRegistry::group_name(group);
+            }
+            return out;
+        }
         out[0] = "RAZ";
         std::size_t i = 0;
         while (i < list.size() && is_raz_variant(all[list[i]].id)) ++i;
@@ -1421,6 +1480,7 @@ private:
             step(row.index, 1, adapter);
             return;
         case Action::OpenCharacters: {
+            character_search_.clear();
             panel_ = Panel::Characters;
             const std::vector<std::size_t> list = character_rows();
             selected_ = 0;
@@ -1546,7 +1606,12 @@ private:
             join(target, row.label, adapter);
             return;
         }
+        case Action::ClearCharacterSearch:
+            character_search_.clear();
+            selected_ = 0;
+            break;
         case Action::PickCharacter:
+            character_search_.clear();
             cfg_.character = CharacterRegistry::builtins()[row.index].short_name;
             remember(recent_characters_, cfg_.character, kMaxRecentCharacters);
             save_choices();
@@ -1608,6 +1673,14 @@ private:
     }
 
     void finish_typing(EngineAdapter& adapter) {
+        if (field_ == Field::CharacterSearch) {
+            const auto selected_character = current_character_row();
+            character_search_ = typed_.substr(0, 48);
+            panel_ = typing_back_;
+            restore_character_row(selected_character);
+            error_.clear();
+            return;
+        }
         if (field_ == Field::Code) {
             code_text_ = typed_;
             if (const auto target = parse_join_target(typed_, cfg_.relay_host, cfg_.relay_port)) {
@@ -2480,7 +2553,7 @@ private:
         out_menu = QuickMenuOverlayState{};
         if (panel_ == Panel::Typing) {
             static constexpr const char* kTitles[] = {"JOIN BY CODE", "YOUR NAME", "ROOM NAME", "ROOM PASSWORD", "GAME PORT",
-                                                      "PSYNET SERVER", "SEARCH GAMES", "ROOM CODE", "ROOM PASSWORD"};
+                                                      "PSYNET SERVER", "SEARCH GAMES", "ROOM CODE", "ROOM PASSWORD", "SEARCH CHARACTERS"};
             static constexpr const char* kHelp[] = {
                 "Room code, invite or address. A host's code can follow an address: 192.168.1.5#ABCD-...",
                 "The name other players see, up to 32 letters",
@@ -2490,7 +2563,8 @@ private:
                 "A PsyNet server as name:port. Leave it empty for the usual one.",
                 "Part of a room, host, mode or world name. Leave it empty to see every game.",
                 "Your own code, such as CAMP-RAZ. Leave it empty for a new one each time.",
-                "This room needs a password. The host has it."};
+                "This room needs a password. The host has it.",
+                "Type part of a character's name to filter the list."};
             const auto f = static_cast<std::size_t>(field_);
             out_chat = ChatOverlayState{};
             out_chat.open = true;
@@ -2604,15 +2678,11 @@ private:
             out_menu.title = "CHOOSE A CHARACTER";
             out_menu.steady = true;
             out_menu.dock_left = true; // the turning 3D character stays in view to the right
-            const auto& all = CharacterRegistry::builtins();
-            const std::vector<std::size_t> list = character_rows();
-            const int i = selected_;
-            if (i >= 0 && static_cast<std::size_t>(i) < list.size()) {
-                out_menu.subtitle = CharacterRegistry::about(all[list[static_cast<std::size_t>(i)]].id);
-            } else {
-                out_menu.subtitle = "Playing " + playing;
-            }
-            out_menu.footer_hint = "UP/DOWN SELECT | LEFT/RIGHT GROUP | ENTER PICK | ESC BACK";
+            out_menu.subtitle = "Search: " + (character_search_.empty() ? std::string("Type a name") : character_search_);
+            const auto list = character_rows();
+            if (selected_ >= 0 && static_cast<std::size_t>(selected_) < list.size())
+                out_menu.subtitle += std::string(" | ") + CharacterRegistry::about(CharacterRegistry::builtins()[list[selected_]].id);
+            out_menu.footer_hint = "TYPE SEARCH | X KEYBOARD | UP/DOWN SELECT | ENTER PICK | ESC BACK";
         }
         const std::vector<Row> list = rows();
         if (selected_ >= 0 && static_cast<std::size_t>(selected_) < list.size() &&
@@ -2747,6 +2817,7 @@ private:
     float down_sec_ = 0.0f;
     float backspace_sec_ = 0.0f;
     std::string typed_;
+    std::string character_search_; // transient filter for the character picker
     std::string code_text_; // kept between visits to Join by Code
     std::string error_;
     std::string joining_;

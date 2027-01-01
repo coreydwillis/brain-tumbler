@@ -2216,6 +2216,7 @@ int main() {
         PSY_CHECK(CharacterRegistry::select_emote_voice_cue(raz_def, 4) == "GLRA064RA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 2).bank == "mivoice");
         PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 5).cue == "BVWS002RA");
+        PSY_CHECK(CharacterRegistry::select_emote_voice(raz_def, 6).cue == "BBBI119RA");
         const auto oleander = CharacterRegistry::find_by_short_name("oleander");
         PSY_CHECK(oleander && CharacterRegistry::select_emote_voice(*oleander, 5).cue == "LOAJ016CO");
         const auto dogen = CharacterRegistry::find_by_short_name("dogen");
@@ -2243,7 +2244,7 @@ int main() {
             PSY_CHECK(character && CharacterRegistry::select_emote_voice(*character, 2).cue == "TambourineTrampoline");
             PSY_CHECK(CharacterRegistry::select_emote_voice(*character, 2).bank == "mifx");
             const auto laugh = CharacterRegistry::select_emote_voice(*character, 4);
-            PSY_CHECK(laugh.cue == (std::string(name) == "vernon" ? "GLGO000VE" : "GLGO024FO"));
+            PSY_CHECK(laugh.cue == (std::string(name) == "vernon" ? "GLGO000VE" : "ASBQ002FO"));
         }
         for (const char* name : {"bobby", "fred", "fredtshirt"}) {
             const auto character = CharacterRegistry::find_by_short_name(name);
@@ -2254,16 +2255,29 @@ int main() {
         PSY_CHECK(dalmatian && CharacterRegistry::select_emote_voice(*dalmatian, 0).cue == "BVDA052DA");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 0).bank == "bvvoice");
         PSY_CHECK(CharacterRegistry::select_emote_voice(*dalmatian, 6).cue == "BVDA006DA");
+        PSY_CHECK(emote_anim_ticks("anims/dartnew/idle_bowandwave.jan") == 323);
         PSY_CHECK(emote_anim_ticks("anims/dogen/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 1) == "anims/dogen/celebrate.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 7) == "anims/dogen/celebrate.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 3) == "anims/dogen/treemad.jan");
         PSY_CHECK(CharacterRegistry::select_emote_anim(*dogen, 5) == "anims/dogen/cower1.jan");
-        PSY_CHECK(emote_anim_ticks("anims/dogen/treemad.jan") == 140);
-        PSY_CHECK(emote_anim_ticks("anims/dogen/cower1.jan") == 105);
-        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/fldancer_dance.jan") == 122);
-        PSY_CHECK(emote_anim_ticks("anims/milladancers/dancer_cheering_extended.jan") == 100);
-        PSY_CHECK(emote_anim_ticks("anims/milla/milla_psi_confusion.jan") == 90);
+        PSY_CHECK(emote_anim_ticks("anims/sasha/psycoop_laugh.jan") == 69);
+        PSY_CHECK(emote_anim_ticks("anims/gloria/psycoop_cower.jan") == 31);
+        PSY_CHECK(emote_anim_ticks("anims/knifethrower/psycoop_laugh.jan") == 69);
+        PSY_CHECK(emote_anim_ticks("anims/dogen/treemad.jan") == 269);
+        PSY_CHECK(emote_anim_ticks("anims/dogen/cower1.jan") == 199);
+        PSY_CHECK(emote_anim_ticks("anims/dogen/celebrate.jan") == 91);
+        PSY_CHECK(emote_anim_ticks("anims/bobby/a_taunt02.jan") == 106);
+        PSY_CHECK(emote_anim_ticks("anims/bobby/a_taunt01.jan") == 141);
+        PSY_CHECK(emote_anim_ticks("anims/gman/signwave.jan") == 243);
+        PSY_CHECK(emote_anim_ticks("anims/gman/plungertrumpet.jan") == 120);
+        PSY_CHECK(emote_anim_ticks("anims/butcher/butcher_bellylaugh.jan") == 123);
+        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/fldancer_dance.jan") == 234);
+        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/cheerleader_cheer.jan") == 267);
+        PSY_CHECK(emote_anim_ticks("anims/flamencodancer/lampita_cry.jan") == 137);
+        PSY_CHECK(emote_anim_ticks("anims/milladancers/dancer_cheering_extended.jan") == 150);
+        PSY_CHECK(emote_anim_ticks("anims/milladancers/dancer_bubble_taunt.jan") == 190);
+        PSY_CHECK(emote_anim_ticks("anims/milla/milla_psi_confusion.jan") == 163);
         PSY_CHECK(emote_anim_ticks("anims/campkids/psycoop_wave.jan") == emote_anim_ticks("anims/dartnew/idle_bowandwave.jan"));
         // Without a line that fits, a character makes a sound instead of saying something else
         const auto squirrel = CharacterRegistry::find_by_short_name("squirrel");
@@ -2475,10 +2489,36 @@ int main() {
         PSY_CHECK(overlay.is_char_picker_open());
         PSY_CHECK(menu_st.open && menu_st.items.size() == 100);
         PSY_CHECK(menu_st.subtitle.find(" of " + std::to_string(CharacterRegistry::builtins().size())) != std::string::npos);
+        OverlayKeySnapshot search_key{};
+        search_key.letters['d' - 'a'] = true;
+        overlay.tick(search_key, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(menu_st.subtitle.find("Search: d") == 0 && !menu_st.items.empty());
+        for (const auto& item : menu_st.items) {
+            const auto& chars = CharacterRegistry::builtins();
+            const auto found = std::find_if(chars.begin(), chars.end(), [&](const auto& c) {
+                return item == c.display_name || item == c.display_name + std::string("  (ACTIVE)");
+            });
+            PSY_CHECK(found != chars.end() && character_matches_search(*found, "d"));
+        }
+        OverlayKeySnapshot search_escape{};
+        search_escape.escape = true;
+        overlay.tick(search_escape, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(overlay.is_char_picker_open() && menu_st.items.size() == CharacterRegistry::builtins().size());
+        OverlayKeySnapshot search_pad{};
+        search_pad.pad = kPadX;
+        overlay.tick(search_pad, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(chat_st.open && chat_st.prompt_title == "SEARCH CHARACTERS");
+        overlay.tick(search_escape, 0.04f, hnet, gm, had, chat_st, menu_st);
+        overlay.tick(OverlayKeySnapshot{}, 0.04f, hnet, gm, had, chat_st, menu_st);
+        PSY_CHECK(!chat_st.open && overlay.is_char_picker_open());
+        const int before_page = overlay.selected_menu_index();
         OverlayKeySnapshot kright{};
         kright.right = true;
         overlay.tick(kright, 0.04f, hnet, gm, had, chat_st, menu_st);
-        PSY_CHECK(overlay.selected_menu_index() == 10);
+        PSY_CHECK(overlay.selected_menu_index() == (before_page + 10) % static_cast<int>(CharacterRegistry::builtins().size()));
         OverlayKeySnapshot kesc{};
         kesc.escape = true;
         overlay.tick(kesc, 0.04f, hnet, gm, had, chat_st, menu_st);

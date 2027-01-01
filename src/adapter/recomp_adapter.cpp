@@ -362,7 +362,10 @@ void sync_profile(Runtime& s) {
     } else {
         s.profile_applied_in_level = true;
     }
-    if (s.profile_settings.should_apply()) s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+    if (s.profile_settings.should_apply()) {
+        s.adapter.execute_game_lua(format_apply_profile_settings_lua(s.profile_settings));
+        recomp_options::apply_smart_camera(s.profile_settings.smart_camera);
+    }
 }
 
 #ifdef __APPLE__
@@ -614,6 +617,12 @@ extern "C" __attribute__((visibility("default"))) const RecompPlugin* recomp_plu
     const char* shadow_res = std::getenv("PSY_GFX_SHADOW_RES");
     if (shadow_res && std::strcmp(shadow_res, "1") != 0) {
         ::setenv("PSY_GFX_SHADOW_RES", "1", 1);
+    }
+    // Recomp also enlarges render targets by size alone for the blur setting.
+    // Keep their original size while the bottom-edge artifact is investigated.
+    const char* blur_quality = std::getenv("PSY_GFX_BLUR_QUALITY");
+    if (blur_quality && std::strcmp(blur_quality, "1") != 0) {
+        ::setenv("PSY_GFX_BLUR_QUALITY", "1", 1);
     }
 #endif
     const bool in_multiplayer = multiplayer_variable() == "1", asleep = starts_asleep();

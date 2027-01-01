@@ -44,8 +44,8 @@ FetchContent_Declare(hydrogen
     SOURCE_SUBDIR unused)
 # The PsyNet server, shared with other games: https://github.com/coreydwillis/psynet-server
 FetchContent_Declare(psynet_server
-    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/9fbad97568b2629f0d40a81e25c4b4a5a605f112
-    URL_HASH SHA256=05691d5188c903d6ae1ef744781e4c765ffdd20d55db8bd2dc60ecfa2cc391be
+    URL https://codeload.github.com/coreydwillis/psynet-server/tar.gz/8290993fd9cb4edf44579180c448ea7eaa2b852a
+    URL_HASH SHA256=21f6ae1524bdc55c8af0ed59f6226e56a794509b4ef8ff384d46d71649ef82e5
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR unused)
 FetchContent_MakeAvailable(juice hydrogen psynet_server)

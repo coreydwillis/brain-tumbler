@@ -27,6 +27,7 @@ jobs:
       - run: python scripts/sync_names.py --check
       - run: python scripts/sync_tweaks.py --check
       - run: python scripts/sync_product.py --check
+      - run: python scripts/sync_settings_search.py --check
       - name: Test parity checker
         run: python -m unittest discover -s parity/tests -v
 

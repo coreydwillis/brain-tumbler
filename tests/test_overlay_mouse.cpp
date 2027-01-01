@@ -1,3 +1,4 @@
+#include "adapter/win32_smart_camera.h"
 #include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/first_person_script.h"
@@ -571,6 +572,19 @@ void test_lava_sheet() {
         __psycoop_set_br_zone(11, 21, 31, 1000, 300) __psycoop_tick_br_zone()
         __psycoop_clear_br_zone()
         assert(not __psycoop_br_final_ent and not __psycoop_br_zone_ent and killed == 3)
+        Global = {player = {x = 1010, y = 50, z = 30}}
+        function GetPosition(e) return e.x, e.y, e.z end
+        __psycoop_set_br_zone(10, 20, 30, 1000) __psycoop_tick_br_zone()
+        assert(not __psycoop_br_storm_ent) -- on the boundary
+        Global.player.x = 1011 __psycoop_tick_br_zone()
+        local warning = __psycoop_br_storm_ent
+        assert(warning and warning.visible == 1 and warning.x == 1011 and warning.y == 125 and warning.r == 1)
+        Global.player.x = 500 __psycoop_tick_br_zone() assert(warning.visible == 0)
+        __psycoop_set_br_zone(10, 20, 30, 400) __psycoop_tick_br_zone()
+        assert(__psycoop_br_storm_ent == warning and warning.visible == 1) -- zone shrank
+        __psycoop_photo_mode = 1 __psycoop_tick_br_zone() assert(warning.visible == 0)
+        __psycoop_photo_mode = 0 __psycoop_clear_br_zone() assert(not __psycoop_br_storm_ent)
+        Global, GetPosition = nil, nil
         spawned, killed = 0, 0
         function top() return __psycoop_lava_ents[1] end
         ticks(3) assert(spawned == 0)                      -- no lava in other modes
@@ -1287,6 +1301,48 @@ void test_frame_poll_and_puppet_cache() {
         assert(#__aura_calls == before_roles + 2 and __aura_calls[#__aura_calls][3] == 1.0)
         __psycoop_set_puppet_seeker(1, 0)
         assert(#__aura_calls == before_roles + 3 and __aura_calls[#__aura_calls][4] == 0)
+
+        local killed = 0
+        __psycoop_spawn_fx_prop = function() return {} end
+        __psycoop_safe_kill = function() killed = killed + 1 end
+        __psycoop_set_ent_visible = function(e, v) e.visible = v end
+        SetPosition = function(e, x, y, z) e.x, e.y, e.z = x, y, z end
+        GetPosition = function() return 10, 20, 30 end
+        __psycoop_set_frozen({[-1] = 1})
+        __psycoop_tick_local_frozen_marker()
+        local marker = __psycoop_role_markers[-1].ent
+        assert(marker.visible == 1 and marker.x == 10 and marker.y == 255 and marker.z == 30)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_local_frozen_marker()
+        assert(marker.visible == 0)
+        __psycoop_photo_mode = 0
+        __psycoop_tick_local_frozen_marker()
+        assert(marker.visible == 1)
+        __psycoop_set_frozen({})
+        assert(not __psycoop_role_markers[-1] and killed == 1)
+        __psycoop_tick_local_frozen_marker()
+        assert(killed == 1)
+        __psycoop_set_local_bomb(1)
+        __psycoop_tick_local_bomb_marker()
+        local bomb = __psycoop_role_markers[-2].ent
+        assert(bomb.visible == 1 and bomb.x == 10 and bomb.y == 255)
+        local time = 0
+        __psycoop_fx_now = function() return time end
+        local alpha
+        SetEntityAuraColor = function(e, r, g, b, a) if e == bomb then alpha = a end end
+        __psycoop_tick_local_bomb_marker()
+        local low = alpha
+        time = 0.25
+        __psycoop_tick_local_bomb_marker()
+        assert(low and alpha > low)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_local_bomb_marker()
+        assert(bomb.visible == 0)
+        __psycoop_photo_mode = 0
+        __psycoop_tick_local_bomb_marker()
+        assert(bomb.visible == 1)
+        __psycoop_set_local_bomb(0)
+        assert(not __psycoop_role_markers[-2] and killed == 2)
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";
@@ -1587,6 +1643,24 @@ void test_small_web_room() {
 }
 
 int main() {
+    {
+        // A mapped image with the SmartCamera setting reader and its neighboring data.
+        constexpr std::uint32_t base = 0x400000;
+        std::uint8_t image[256] = {};
+        auto put = [&](std::size_t at, std::uint32_t value) { std::memcpy(image + at, &value, 4); };
+        const std::uint8_t code[] = {0x8b, 0x0d, 0, 0, 0, 0, 0x81, 0xc1, 0, 0, 0, 0,
+                                     0x51, 0x8b, 0x15, 0, 0, 0, 0, 0x52};
+        std::memcpy(image, code, sizeof(code));
+        put(2, base + 100); put(8, 0xee); put(15, base + 104); put(104, base + 120);
+        std::memcpy(image + 120, "SmartCamera", sizeof("SmartCamera"));
+        const auto location = psycoop::find_win32_smart_camera(image, base, sizeof(image));
+        PSY_CHECK(location && location->app_slot == base + 100 && location->field_offset == 0xee);
+        std::memcpy(image + 32, image, sizeof(code));
+        PSY_CHECK(!psycoop::find_win32_smart_camera(image, base, sizeof(image)));
+        image[32] = 0;
+        put(15, base + 255);
+        PSY_CHECK(!psycoop::find_win32_smart_camera(image, base, sizeof(image)));
+    }
     test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();
