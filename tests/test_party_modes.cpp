@@ -2943,6 +2943,14 @@ void test_radio_auto_tick(Lobby& lobby) {
     tick();
     REQUIRE(radio_track(radio_state(table)) == 6 && radio_queue(table).empty());
     REQUIRE(gm.handle_chat_command(host, &game, "/radio queue 8"));
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio queue 3"));
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio queue remove 1"));
+    REQUIRE(radio_queue(table) == std::vector<int>{3});
+    REQUIRE(gm.handle_chat_command(host, &game, "/radio queue remove 99"));
+    REQUIRE(radio_queue(table) == std::vector<int>{3});
+    REQUIRE(gm.handle_chat_command(lobby.net[1], &lobby.game[1], "/radio queue list"));
+    REQUIRE(gm.handle_chat_command(lobby.net[1], &lobby.game[1], "/radio queue remove 1"));
+    REQUIRE(radio_queue(table) == std::vector<int>{3});
     REQUIRE(gm.handle_chat_command(host, &game, "/radio stop"));
     REQUIRE(radio_queue(table).empty());
     lobby.run(20);

@@ -3366,6 +3366,20 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
             return true;
         }
+        std::string queue_option;
+        if (action == "queue") {
+            std::string extra;
+            iss >> queue_option;
+            if (queue_option == "list" && !(iss >> extra)) {
+                const auto queue = radio_queue(table);
+                if (adapter) {
+                    if (queue.empty()) adapter->show_hud_message("[radio] Queue is empty.");
+                    for (std::size_t i = 0; i < queue.size(); ++i)
+                        adapter->show_hud_message("[radio queue] " + std::to_string(i + 1) + ". " + kRadioTracks[queue[i] - 1].name);
+                }
+                return true;
+            }
+        }
         if (net.role() != NetworkRole::Host) {
             if (adapter) adapter->show_hud_message("[radio] Only the host can change playback.");
             return true;
@@ -3391,25 +3405,24 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             return true;
         }
         if (action == "queue") {
-            std::string option, extra;
-            if (!(iss >> option) || (iss >> extra)) {
-                if (adapter) adapter->show_hud_message("[radio] /radio queue <number|list|clear>");
-            } else if (option == "list") {
-                const auto queue = radio_queue(table);
-                if (adapter) {
-                    if (queue.empty()) adapter->show_hud_message("[radio] Queue is empty.");
-                    else for (const int item : queue)
-                        adapter->show_hud_message(std::string("[radio queue] ") + kRadioTracks[item - 1].name);
-                }
-            } else if (option == "clear") {
+            const std::string& option = queue_option;
+            std::string argument, extra;
+            if (option.empty()) {
+                if (adapter) adapter->show_hud_message("[radio] /radio queue <number|list|clear|remove position>");
+            } else if (option == "clear" && !(iss >> extra)) {
                 set_radio_queue(table, {});
                 if (adapter) adapter->show_hud_message("[radio] Queue cleared.");
-            } else {
-                int item = -1;
-                if (option.size() <= 2 && option.find_first_not_of("0123456789") == std::string::npos)
-                    item = std::stoi(option);
-                const bool added = enqueue_radio_track(table, item);
+            } else if (option == "remove" && (iss >> argument) && !(iss >> extra)) {
+                std::size_t position = 0;
+                if (argument.size() <= 2 && argument.find_first_not_of("0123456789") == std::string::npos)
+                    position = static_cast<std::size_t>(std::stoi(argument));
+                const bool removed = remove_radio_queue_position(table, position);
+                if (adapter) adapter->show_hud_message(removed ? "[radio] Track removed from queue." : "[radio] Invalid queue position.");
+            } else if (option.size() <= 2 && option.find_first_not_of("0123456789") == std::string::npos && !(iss >> extra)) {
+                const bool added = enqueue_radio_track(table, std::stoi(option));
                 if (adapter) adapter->show_hud_message(added ? "[radio] Track queued." : "[radio] Invalid track or queue full.");
+            } else if (adapter) {
+                adapter->show_hud_message("[radio] /radio queue <number|list|clear|remove position>");
             }
             return true;
         }
@@ -3425,7 +3438,7 @@ bool GameModeManager::handle_chat_command(CoopNetworkManager& net, EngineAdapter
             }
         }
         if (track < 0 || track > static_cast<int>(kRadioTracks.size())) {
-            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off> | queue <number|list|clear>");
+            if (adapter) adapter->show_hud_message("[radio] /radio list | play <number> | next | stop | auto <on|off> | shuffle <on|off> | repeat <on|off> | queue <number|list|clear|remove position>");
             return true;
         }
         table.set("hostRadio", next_radio_state(state, track));

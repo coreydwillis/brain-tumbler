@@ -245,6 +245,11 @@
       "macos": [["src/adapter/macos_dylib_adapter.cpp", "tick_gamemode_effects("]],
       "windows": [["src/core/dll_main.cpp", "tick_gamemode_effects("]]
     },
+    "radio queue browser": {
+      "linux": [["src/adapter/linux_preload_adapter.cpp", "ui/ingame_overlay_controller.h"]],
+      "macos": [["src/adapter/macos_dylib_adapter.cpp", "ui/ingame_overlay_controller.h"]],
+      "windows": [["src/core/dll_main.cpp", "ui/ingame_overlay_controller.h"]]
+    },
     "hot potato bomb nameplate": {
       "linux": [["src/adapter/linux_preload_adapter.cpp", "__psycoop_set_puppet_seeker(%u, %d)"]],
       "macos": [["src/adapter/macos_dylib_adapter.cpp", "__psycoop_set_puppet_seeker(%u, %d)"]],
