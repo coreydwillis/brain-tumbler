@@ -1,5 +1,14 @@
 # Mod pack authoring
 
+## Launcher Mods page
+
+The Mods page lists installed version 1 packs, shows their requirements and
+lets you enable or disable each pack. Changes apply the next time the game
+loads mods. Open Folder shows the files and Refresh picks up external changes.
+Install, update and remove ZIP packs in the standalone Mod Studio's Mod Packs
+window. Loose Lua mods remain supported and are not listed on this page.
+
+
 The offline mod pack tool validates, exports and installs Lua source packs.
 The standalone Mod Studio editor and pack manager are available with Python and Tk:
 

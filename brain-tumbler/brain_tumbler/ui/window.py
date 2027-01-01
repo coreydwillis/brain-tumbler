@@ -1118,6 +1118,10 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         )
         self._add_tab(self.cut_content_page, "cut-content", "Cut Content", "media-optical-symbolic")
 
+        from .mods import ModsPage
+        self.mods_page = ModsPage(self._open_folder, lambda text: self.toast_overlay.add_toast(Adw.Toast.new(text)))
+        self._add_tab(self.mods_page, "mods", "Mods", "application-x-addon-symbolic")
+
         navigation = Adw.PreferencesGroup()
         accessibility.add(navigation)
         controls_link = Adw.ActionRow(title="Keyboard and Controller Bindings", subtitle="Rebind keys and buttons on the Controls page.")
