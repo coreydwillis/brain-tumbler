@@ -195,25 +195,35 @@ inline constexpr std::string_view kSharedEmoteSounds[8] = {
     "LaughTrack@thfx", "AlertDefault", "LungfishWhistle", "Applause@thfx",
 };
 
-// Ticks an emote stays on screen. Most gestures fit in about two seconds. Raz's wave starts with
-// a long bow, and his victory dance is a full routine, so both need longer to play out.
+// Ticks an emote stays on screen. Most gestures fit in about two seconds.
 inline constexpr int emote_anim_ticks(std::string_view anim) {
-    if (anim == "anims/dartnew/idle_bowandwave.jan") return 170;
-    if (anim == "anims/dogen/psycoop_wave.jan") return 170;
-    if (anim == "anims/campkids/psycoop_wave.jan") return 170;
+    // Native .jan lengths are the little-endian u16 at byte 10, in 30 Hz frames.
+    // Allow longer gestures to finish. IsSkelAnimDone can still end them early.
+    if (anim == "anims/dartnew/idle_bowandwave.jan") return 323;
+    if (anim == "anims/milla/milla_psi_confusion.jan") return 163;
+    if (anim == "anims/dartnew/victorydance.jan") return 178;
+    if (anim == "anims/dogen/treemad.jan") return 269;
+    if (anim == "anims/dogen/cower1.jan") return 199;
+    if (anim == "anims/dogen/celebrate.jan") return 91;
+    if (anim == "anims/bobby/a_taunt02.jan") return 106;
+    if (anim == "anims/bobby/a_taunt01.jan") return 141;
+    if (anim == "anims/gman/signwave.jan") return 243;
+    if (anim == "anims/gman/plungertrumpet.jan") return 120;
+    if (anim == "anims/butcher/butcher_bellylaugh.jan") return 123;
+    if (anim == "anims/flamencodancer/fldancer_dance.jan") return 234;
+    if (anim == "anims/flamencodancer/cheerleader_cheer.jan") return 267;
+    if (anim == "anims/flamencodancer/lampita_cry.jan") return 137;
+    if (anim == "anims/milladancers/dancer_cheering_extended.jan") return 150;
+    if (anim == "anims/milladancers/dancer_bubble_taunt.jan") return 190;
+    // End native length overrides.
+    // Retargeted waves retain the donor's frame count.
+    if (anim == "anims/dogen/psycoop_wave.jan") return 323;
+    if (anim == "anims/campkids/psycoop_wave.jan") return 323;
     // Retargeted camper laughs are 69 frames at 30 fps. The cower is 31 frames.
     constexpr std::string_view laugh = "/psycoop_laugh.jan";
     constexpr std::string_view cower = "/psycoop_cower.jan";
     if (anim.size() >= laugh.size() && anim.substr(anim.size() - laugh.size()) == laugh) return 69;
     if (anim.size() >= cower.size() && anim.substr(anim.size() - cower.size()) == cower) return 31;
-    // Dogen's taunt and cower run longer than the default emote window.
-    if (anim == "anims/dogen/treemad.jan") return 140;
-    if (anim == "anims/dogen/cower1.jan") return 105;
-    // The flamenco dance has 234 frames. Let the full routine play.
-    if (anim == "anims/flamencodancer/fldancer_dance.jan") return 122;
-    if (anim == "anims/milladancers/dancer_cheering_extended.jan") return 100;
-    if (anim == "anims/milla/milla_psi_confusion.jan") return 90;
-    if (anim == "anims/dartnew/victorydance.jan") return 178;
     return 66;
 }
 
