@@ -78,8 +78,14 @@ bool GameModeManager::between_rounds(CoopNetworkManager& net, float dt_seconds, 
     }
     const std::string level = play_level(net);
     if (mode_ == GameMode::CaptureBrain) start_capture_brain(net, adapter, level, brain_round_duration_sec_);
-    else if (mode_ == GameMode::WebBusters) start_web_busters(net, adapter, next_web_map(level, settings_[WebMaps] < 1.0f), web_round_duration_sec_);
-    else start_scavenger_hunt(net, adapter);
+    else if (mode_ == GameMode::WebBusters) {
+        const bool stay = settings_[WebMaps] < 1.0f;
+        const auto arena = net.session().global_sync_table().get("arenaLevel");
+        const auto* previous = arena ? std::get_if<std::string>(&*arena) : nullptr;
+        // Rematch a trial only if it was the arena, never just because players moved to another world.
+        const bool rematch_trial = stay && previous && *previous == level && is_web_trial_map(level);
+        start_web_busters(net, adapter, rematch_trial ? level : next_web_map(level, stay), web_round_duration_sec_);
+    } else start_scavenger_hunt(net, adapter);
     return true;
 }
 
