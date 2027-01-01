@@ -173,21 +173,39 @@ def validate_options(start, stop, width, height, fps, frame_format, texture_reco
         check_record_size(width, height, texture_record, math.ceil((stop - start) * fps))
 
 
+def local_output(output):
+    output = Path(output).resolve()
+    if output == ROOT or ROOT in output.parents or any((parent / ".git").exists() for parent in output.parents):
+        raise ValueError("output must be outside the repository")
+    if output.exists():
+        raise ValueError("output already exists; choose a new path")
+    return output
+
+
+def validate_lodge_packs(lodge_packs, texture_record):
+    if not lodge_packs:
+        return
+    if not texture_record:
+        raise ValueError("lodge packs require an existing texture name in --texture-record")
+    day, night = map(Path, lodge_packs)
+    if not day.is_file() or not night.is_file():
+        raise ValueError("both lodge pack source files must exist")
+    if day.samefile(night):
+        raise ValueError("day and night packs must be different files")
+
+
 def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
             audio=False, ffmpeg="ffmpeg", ffprobe="ffprobe", frame_format="png", texture_record=None,
-            source_range=None, channel_id=None):
-    source, output = Path(source).resolve(), Path(output).resolve()
-    video = youtube_id(url)
+            source_range=None, channel_id=None, lodge_packs=None):
+    source, output = Path(source).resolve(), local_output(output)
+    video = youtube_id(url) if url is not None else None
     start, stop = time_seconds(start), time_seconds(stop)
     if not source.is_file():
         raise ValueError("the authorized source file does not exist")
-    if output == ROOT or ROOT in output.parents:
-        raise ValueError("output must be outside the repository")
-    if output.exists():
-        raise ValueError("output already exists; choose a new directory")
     if stop <= start:
         raise ValueError("stop must be later than start")
     validate_options(start, stop, width, height, fps, frame_format, texture_record, channel_id)
+    validate_lodge_packs(lodge_packs, texture_record)
     try:
         info = json.loads(run_checked([ffprobe, "-v", "error", "-show_format",
                                        "-show_streams", "-of", "json", str(source)]))
@@ -221,13 +239,24 @@ def prepare(source, url, start, stop, output, width=256, height=256, fps=15,
             raise ValueError("no frames were generated")
         if texture_record is not None:
             pack_texture_record(stage, width, height, fps, texture_record, frames)
+        if lodge_packs:
+            # The pack writer shares the clip module's record format constants.
+            if __package__:
+                from .museum_texture_pack import copy_lodge_packs
+            else:
+                from museum_texture_pack import copy_lodge_packs
+            copy_lodge_packs(*lodge_packs, stage / "animation.texture-record", stage / "lodge-packs")
         if audio:
             run_checked(common + ["-map", "0:a:0", "-vn", "-c:a", "pcm_s16le", str(stage / "audio.wav")])
         original_start, original_stop = source_range or (start, stop)
-        manifest = {"source_url": url, "youtube_id": video, "start_seconds": str(original_start),
+        manifest = {"start_seconds": str(original_start),
                     "stop_seconds": str(original_stop), "width": width, "height": height,
                     "fps": fps, "frame_count": frames, "audio": audio,
                     "format": f"{frame_format}-frames"}
+        if video is not None:
+            manifest.update(source_url=url, youtube_id=video)
+        if lodge_packs:
+            manifest["lodge_packs"] = ["lodge-packs/CALI.ppf", "lodge-packs/CALI_NIGHT.ppf"]
         if channel_id is not None:
             manifest["channel_id"] = channel_id
         if texture_record is not None:
@@ -246,12 +275,11 @@ def prepare_url(url, start, stop, output, downloader="yt-dlp", *, authorized=Fal
         raise ValueError("stop must be later than start")
     validate_options(start, stop, options.get("width", 256), options.get("height", 256), options.get("fps", 15),
                      options.get("frame_format", "png"), options.get("texture_record"), options.get("channel_id"))
+    validate_lodge_packs(options.get("lodge_packs"), options.get("texture_record"))
     if options.get("audio"):
         raise ValueError("audio extraction requires an authorized local source")
     # Validate the destination before starting a network operation.
-    output = Path(output).resolve()
-    if output == ROOT or ROOT in output.parents or output.exists():
-        raise ValueError("output must be a new directory outside the repository")
+    output = local_output(output)
     with tempfile.TemporaryDirectory(prefix="museum-source-") as temporary:
         source = download_section(url, start, stop, temporary, downloader, options.get("ffmpeg", "ffmpeg"), authorized=True)
         return prepare(source, url, "0", str(stop - start), output,
@@ -260,7 +288,7 @@ def prepare_url(url, start, stop, output, downloader="yt-dlp", *, authorized=Fal
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", required=True, help="YouTube video URL")
+    parser.add_argument("--url", help="YouTube video URL, optional with a local source")
     parser.add_argument("--source", type=Path, help="Authorized local video file")
     parser.add_argument("--confirm-download-permission", action="store_true",
                         help="Confirm permission to download this video from YouTube")
@@ -270,8 +298,10 @@ def main():
     parser.add_argument("--width", type=int, default=256)
     parser.add_argument("--height", type=int, default=256)
     parser.add_argument("--fps", type=int, default=15)
-    parser.add_argument("--frame-format", choices=("png", "dds"), default="png",
+    parser.add_argument("--frame-format", choices=("png", "dds"),
                         help="Individual frame format; DDS frames are not a packed animation")
+    parser.add_argument("--lodge-packs", nargs=2, type=Path, metavar=("DAY", "NIGHT"),
+                        help="Write experimental lodge pack copies from the specified originals")
     parser.add_argument("--channel-id", help="Stable local Museum TV channel ID, reused across clips")
     parser.add_argument("--texture-record", help="Experimental packed record name, such as textures/museum/clip.dds; requires DDS frames")
     parser.add_argument("--audio", action="store_true", help="Also extract a PCM WAV from a local source")
@@ -279,6 +309,10 @@ def main():
     parser.add_argument("--ffmpeg", default="ffmpeg")
     parser.add_argument("--ffprobe", default="ffprobe")
     args = parser.parse_args()
+    if args.url is None and args.source is None:
+        parser.error("supply --source or --url")
+    if args.frame_format is None:
+        args.frame_format = "dds" if args.lodge_packs else "png"
     try:
         options = vars(args)
         downloader = options.pop("downloader")
