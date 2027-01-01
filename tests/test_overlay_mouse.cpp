@@ -1,6 +1,7 @@
 #include "adapter/win32_smart_camera.h"
 #include "adapter/win32_camera_hints.h"
 #include "adapter/win32_video_blit.h"
+#include "adapter/win32_camera_auto_rotate.h"
 #include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/first_person_script.h"
@@ -1691,7 +1692,8 @@ static void test_camera_hint_reads() {
     const auto hits = psycoop::find_camera_hint_reads(code.data(), code.size());
     PSY_CHECK(hits && (*hits)[0] == 4 && (*hits)[1] == 40);
     std::memcpy(code.data() + 70, prefix, sizeof(prefix));
-    PSY_CHECK(!psycoop::find_camera_hint_reads(code.data(), code.size()));
+    bool ambiguous = false;
+    PSY_CHECK(!psycoop::find_camera_hint_reads(code.data(), code.size(), &ambiguous) && ambiguous);
 }
 
 static void test_video_blit_call() {
@@ -1721,6 +1723,27 @@ static void test_video_blit_call() {
     PSY_CHECK(!psycoop::find_video_blit_call(code.data(), code.size(), rva));
 }
 
+static void test_camera_auto_rotate() {
+    constexpr std::uint8_t signature[] = {
+        0x55,0x8b,0xec,0x83,0xec,0x08,0x89,0x4d,0xfc,0x8b,0x45,0xfc,
+        0x83,0xb8,0x80,0x04,0,0,0,0x74,0x17,0x8b,0x4d,0xfc,0x8b,0x91,
+        0x0c,0x09,0,0,0x83,0xe2,0x01,0x74,0x09,0xc7,0x45,0xf8,0x01,
+        0,0,0,0xeb,0x07,0xc7,0x45,0xf8,0,0,0,0,0x8a,0x45,0xf8,0x8b,
+        0xe5,0x5d,0xc3
+    };
+    std::array<std::uint8_t, 160> code{};
+    PSY_CHECK(!find_camera_auto_rotate(code.data(), code.size()));
+    std::memcpy(code.data() + 8, signature, sizeof(signature));
+    const auto hit = find_camera_auto_rotate(code.data(), code.size());
+    PSY_CHECK(hit && *hit == 8);
+    std::memcpy(code.data() + 80, signature, sizeof(signature));
+    bool ambiguous = false;
+    PSY_CHECK(!find_camera_auto_rotate(code.data(), code.size(), &ambiguous) && ambiguous);
+    code[80] = 0;
+    code[8 + 26] ^= 1;
+    PSY_CHECK(!find_camera_auto_rotate(code.data(), code.size()));
+}
+
 int main() {
 
     {
@@ -1743,6 +1766,7 @@ int main() {
     }
     test_camera_hint_reads();
     test_video_blit_call();
+    test_camera_auto_rotate();
     test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();

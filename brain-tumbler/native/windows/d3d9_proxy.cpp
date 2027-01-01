@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <d3d9.h>
 #include <xinput.h>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,7 @@
 #include "../../../src/adapter/win32_camera_hints.h"
 #include "../../../src/adapter/win32_video_blit.h"
 #include "../shared/psyvideo.h"
+#include "../../../src/adapter/win32_camera_auto_rotate.h"
 #include "../../../src/adapter/win32_smart_camera.h"
 #include "../shared/psyframe_limit.h"
 #include "../shared/psyscene.h"
@@ -556,9 +558,17 @@ static void resolve_engine_once() {
 // SmartCamera can be switched off after the engine has accepted a hint. The
 // pending hint is consumed by two chase-camera paths even after that switch.
 static void sync_camera_hints() {
+    static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+    if (busy.test_and_set(std::memory_order_acquire)) return;
+    struct Unlock {
+        std::atomic_flag& flag;
+        ~Unlock() { flag.clear(std::memory_order_release); }
+    } unlock{busy};
     struct State {
         bool scanned = false;
         bool suppressed = false;
+        bool auto_suppressed = false;
+        std::uint8_t* auto_site = nullptr;
         std::optional<psycoop::SmartCameraLocation> smart;
         std::uint8_t* sites[2] = {};
         std::uint8_t original[2][6] = {};
@@ -577,18 +587,53 @@ static void sync_camera_hints() {
             image, static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(image)),
             nt->OptionalHeader.SizeOfImage);
         const auto* section = IMAGE_FIRST_SECTION(nt);
+        bool auto_ambiguous = false, hints_ambiguous = false;
         for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
             if (std::memcmp(section[i].Name, ".text", 5) != 0) continue;
             auto* code = image + section[i].VirtualAddress;
-            const auto hits = psycoop::find_camera_hint_reads(code, section[i].Misc.VirtualSize);
-            if (!hits) return;
-            for (unsigned j = 0; j < 2; ++j) {
-                state.sites[j] = code + (*hits)[j];
-                std::memcpy(state.original[j], state.sites[j], 6);
-                // Load the same no-hint sentinel as the following instruction.
-                std::memcpy(state.skip[j], state.sites[j] + 6, 6);
+            const auto size = section[i].Misc.VirtualSize;
+            bool ambiguous = false;
+            const auto rotate = psycoop::find_camera_auto_rotate(code, size, &ambiguous);
+            auto_ambiguous |= ambiguous;
+            if (rotate) {
+                if (state.auto_site) auto_ambiguous = true;
+                else {
+                    // The immediate in `and edx, 1` controls bit 0 of m_90c.
+                    state.auto_site = code + *rotate + 32;
+                }
             }
-            break;
+            const auto hits = psycoop::find_camera_hint_reads(code, size, &ambiguous);
+            hints_ambiguous |= ambiguous;
+            if (hits) {
+                if (state.sites[0]) hints_ambiguous = true;
+                else for (unsigned j = 0; j < 2; ++j) {
+                    state.sites[j] = code + (*hits)[j];
+                    std::memcpy(state.original[j], state.sites[j], 6);
+                    std::memcpy(state.skip[j], state.sites[j] + 6, 6);
+                }
+            }
+        }
+        if (auto_ambiguous) state.auto_site = nullptr;
+        if (hints_ambiguous) state.sites[0] = state.sites[1] = nullptr;
+        write_diag_log(state.smart && state.auto_site
+            ? "[psygraphics-win] chase auto-rotate check found\n"
+            : "[psygraphics-win] chase auto-rotate check unavailable\n", false);
+    }
+    if (state.smart && state.auto_site) {
+        const auto app = *reinterpret_cast<const std::uint32_t*>(state.smart->app_slot);
+        if (is_valid_ptr(reinterpret_cast<void*>(app))) {
+            const bool suppress = *reinterpret_cast<const std::uint8_t*>(app + state.smart->field_offset) == 0;
+            if (suppress != state.auto_suppressed) {
+                DWORD protection;
+                if (VirtualProtect(state.auto_site, 1, PAGE_EXECUTE_READWRITE, &protection)) {
+                    // Change only the immediate byte so readers never see a partial instruction.
+                    InterlockedExchange8(reinterpret_cast<volatile char*>(state.auto_site), suppress ? 0 : 1);
+                    FlushInstructionCache(GetCurrentProcess(), state.auto_site, 1);
+                    DWORD ignored;
+                    VirtualProtect(state.auto_site, 1, protection, &ignored);
+                    state.auto_suppressed = suppress;
+                }
+            }
         }
     }
     if (!state.smart || !state.sites[0] || !state.sites[1]) return;
