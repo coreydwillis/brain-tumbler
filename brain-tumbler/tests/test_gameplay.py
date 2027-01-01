@@ -94,6 +94,7 @@ class TestGameplay(unittest.TestCase):
         self.assertEqual(GameplaySettings.from_dict(settings.to_dict()).camera_shake, 50)
         self.assertIn("camera_shake_50", build_tweak_list(settings, ModernizationFixes()).split(","))
         self.assertNotIn("camera_shake_100", build_tweak_list(GameplaySettings(), ModernizationFixes()).split(","))
+        self.assertEqual(GameplaySettings.from_dict({"camera_shake": False}).camera_shake, 100)
         win = (ROOT / "platforms/windows/launcher/LauncherCore.cs").read_text(encoding="utf-8")
         self.assertIn('if (CameraShake != 100) on.Add("camera_shake_" + CameraShake);', win)
         self.assertIn('{ "camera_shake", gameplay.CameraShake }', win)

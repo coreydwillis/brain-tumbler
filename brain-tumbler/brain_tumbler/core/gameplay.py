@@ -64,7 +64,7 @@ class GameplaySettings:
             one_hit_ko=bool(raw.get("one_hit_ko", d.one_hit_ko)),
             original_meat_circus=bool(raw.get("original_meat_circus", d.original_meat_circus)),
             narrative_combat=bool(raw.get("narrative_combat", d.narrative_combat)),
-            camera_shake=raw["camera_shake"] if raw.get("camera_shake") in (0, 25, 50, 75, 100) else d.camera_shake,
+            camera_shake=raw["camera_shake"] if not isinstance(raw.get("camera_shake"), bool) and raw.get("camera_shake") in (0, 25, 50, 75, 100) else d.camera_shake,
             disable_camera_shake=bool(raw.get("disable_camera_shake", d.disable_camera_shake)),
             regenerate_health=bool(raw.get("regenerate_health", d.regenerate_health)),
             unlimited_lives=bool(raw.get("unlimited_lives", d.unlimited_lives)),
