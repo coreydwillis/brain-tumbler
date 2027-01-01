@@ -2,6 +2,8 @@
 
 This page is for the curious. It explains exactly what Brain Tumbler changes, where, and how. If you just want to play, the [main README](../README.md) is all you need.
 
+During multiplayer rounds, gold and cyan thought bubbles identify Psychic Crown and Capture the Brain carriers. The local player sees their own marker too.
+
 ## Contents
 
 - [Overview](#overview)

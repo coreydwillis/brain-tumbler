@@ -16,6 +16,10 @@ On Apple Silicon, Brain Tumbler starts [Recomp](../brain-tumbler/README.md#recom
 
 In Psychic Hot Potato, look for the red aura and `[BOMB]` nameplate to identify the bomb holder.
 
+### Crown and Brain carriers
+
+In Psychic Crown and Capture the Brain, gold and cyan thought bubbles identify the respective carriers. You also see the marker above your own character.
+
 ### macOS In-Game Controls
 On macOS, use **Option (`⌥`) + number** instead of F-keys:
 - `⌥2`: MP Menu (`F2`)

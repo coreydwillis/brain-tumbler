@@ -240,6 +240,11 @@
         ]
       ]
     },
+    "crown and brain carrier markers": {
+      "linux": [["src/adapter/linux_preload_adapter.cpp", "psycoop::tick_gamemode_effects("]],
+      "macos": [["src/adapter/macos_dylib_adapter.cpp", "tick_gamemode_effects("]],
+      "windows": [["src/core/dll_main.cpp", "tick_gamemode_effects("]]
+    },
     "hot potato bomb nameplate": {
       "linux": [["src/adapter/linux_preload_adapter.cpp", "__psycoop_set_puppet_seeker(%u, %d)"]],
       "macos": [["src/adapter/macos_dylib_adapter.cpp", "__psycoop_set_puppet_seeker(%u, %d)"]],
