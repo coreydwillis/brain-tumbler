@@ -25,7 +25,9 @@ namespace BrainTumbler
             var tokens = Words(query);
             if (tokens.Length == 0) return new SearchItem[0];
             var phrase = string.Join(" ", tokens);
-            return Catalog.Select((item, index) =>
+            // These controls are available in the native Windows launcher only.
+            var windowsItems = new[] { new SearchItem("graphics", "4:3 Videos", "cutscenes opening bink pillarbox aspect black bars") };
+            return Catalog.Concat(windowsItems).Select((item, index) =>
             {
                 var name = string.Join(" ", Words(item.Title));
                 var haystack = (name + " " + item.Tab + " " + item.Keywords).ToLowerInvariant();
