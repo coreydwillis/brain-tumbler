@@ -37,16 +37,17 @@ class Project:
     def save(self, manifest, source):
         values = {name: value.replace("\r\n", "\n").replace("\r", "\n")
                   for name, value in (("manifest.json", manifest), ("main.lua", source))}
-        for name, value in values.items():
-            limit = mod_pack.MAX_MANIFEST if name == "manifest.json" else mod_pack.MAX_RUNTIME_MOD
-            if len(value.encode("utf-8")) > limit:
-                raise mod_pack.PackError(f"{name} exceeds the runtime size limit")
         self.check_current()
         changes = {}
         for name, value in values.items():
+            raw = self.disk[name]
+            newline = "\r\n" if "\r\n" in raw else "\r" if "\r" in raw else "\n"
+            encoded_text = value.replace("\n", newline)
+            limit = mod_pack.MAX_MANIFEST if name == "manifest.json" else mod_pack.MAX_RUNTIME_MOD
+            if len(encoded_text.encode("utf-8")) > limit:
+                raise mod_pack.PackError(f"{name} exceeds the runtime size limit")
             if value != self.original[name]:
-                newline = "\r\n" if "\r\n" in self.disk[name] else "\n"
-                changes[name] = value.replace("\n", newline)
+                changes[name] = encoded_text
         staged, backups, published, retained = {}, {}, [], set()
 
         def prepare(name, raw):

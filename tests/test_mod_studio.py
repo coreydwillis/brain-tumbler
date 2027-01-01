@@ -63,6 +63,22 @@ class ProjectTests(unittest.TestCase):
         project.save(project.original["manifest.json"], "-- first\r\n-- second\r\n")
         self.assertEqual(path.read_bytes(), b"-- first\r\n-- second\r\n")
 
+    def test_cr_only_line_endings_are_preserved(self):
+        path = self.folder / "main.lua"
+        path.write_bytes(b"-- first\r-- second\r")
+        project = Project(self.folder)
+        project.save(project.original["manifest.json"], "-- edited\n")
+        self.assertEqual(path.read_bytes(), b"-- edited\r")
+
+    def test_converted_size_is_checked_before_writing(self):
+        path = self.folder / "main.lua"
+        path.write_bytes(b"-- original\r\n")
+        project = Project(self.folder)
+        source = "\n" * (mod_pack.MAX_RUNTIME_MOD // 2 + 1)
+        with self.assertRaisesRegex(mod_pack.PackError, "size limit"):
+            project.save(project.original["manifest.json"], source)
+        self.assertEqual(path.read_bytes(), b"-- original\r\n")
+
     def test_failed_second_replace_rolls_back_first(self):
         before = {name: (self.folder / name).read_bytes() for name in ("manifest.json", "main.lua")}
         replace = os.replace
