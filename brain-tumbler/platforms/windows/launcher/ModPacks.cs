@@ -125,6 +125,25 @@ namespace BrainTumbler
             return packs;
         }
 
+        public static string Remove(string root, string id)
+        {
+            var pack = Installed(root).FirstOrDefault(p => p.Id == id);
+            if (pack == null) throw new IOException("This mod pack is missing or invalid.");
+            var directory = new DirectoryInfo(Path.GetFullPath(root));
+            if (directory.Parent == null) throw new IOException("The mods folder must have a parent folder.");
+            string backups = Path.Combine(directory.Parent.FullName, directory.Name + "-backups");
+            if ((File.Exists(backups) || Directory.Exists(backups)) && !Plain(backups, true))
+                throw new IOException("The backup folder must be a regular directory.");
+            Directory.CreateDirectory(backups);
+            if (!Plain(backups, true)) throw new IOException("The backup folder must be a regular directory.");
+            string container = Path.Combine(backups, pack.Id + "-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(container);
+            string saved = Path.Combine(container, pack.Id);
+            try { Directory.Move(Path.Combine(directory.FullName, pack.Id), saved); }
+            catch { try { Directory.Delete(container); } catch (IOException) { } throw; }
+            return saved;
+        }
+
         public static void SetEnabled(string root, string id, bool enabled)
         {
             var pack = Installed(root).FirstOrDefault(p => p.Id == id);

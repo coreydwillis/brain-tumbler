@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from brain_tumbler.core.mods import installed_packs, set_enabled
+from brain_tumbler.core.mods import installed_packs, remove_pack, set_enabled
 
 ROOT = Path(__file__).resolve().parents[1]
 CSC = Path(os.environ.get("WINDIR", "")) / "Microsoft.NET/Framework/v4.0.30319/csc.exe"
@@ -51,11 +51,20 @@ def fixture(root):
 
 
 class ModPacksTests(unittest.TestCase):
-    def check_result(self, root):
+    def check_result(self, root, removed=False):
         self.assertTrue((root / "alpha/main.lua.disabled").is_file())
-        self.assertTrue((root / "beta/main.lua").is_file())
+        if not removed:
+            self.assertTrue((root / "beta/main.lua").is_file())
         self.assertTrue((root / "both/main.lua").is_file())
         self.assertTrue((root / "both/main.lua.disabled").is_file())
+
+    def check_removal(self, root):
+        backups = root.with_name(root.name + "-backups")
+        saved = list(backups.glob("*/beta"))
+        self.assertEqual(len(saved), 1)
+        self.assertEqual((saved[0] / "main.lua").read_text(encoding="utf-8"), "-- test")
+        self.assertFalse((root / "beta").exists())
+        self.assertTrue((root / "alpha/main.lua.disabled").is_file())
 
     def test_python(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,6 +76,20 @@ class ModPacksTests(unittest.TestCase):
             set_enabled(root, "alpha", False)
             set_enabled(root, "beta", True)
             self.check_result(root)
+            with self.assertRaises(ValueError):
+                remove_pack(root, "../alpha")
+            saved = remove_pack(root, "beta")
+            self.assertTrue(saved.is_dir())
+            self.check_removal(root)
+
+    def test_reject_backup_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "mods"
+            fixture(root)
+            root.with_name("mods-backups").write_text("keep", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                remove_pack(root, "alpha")
+            self.assertTrue((root / "alpha/main.lua").is_file())
 
     @unittest.skipUnless(os.name == "nt" and CSC.is_file(), "requires Windows C# compiler")
     def test_windows(self):
@@ -80,7 +103,8 @@ class ModPacksTests(unittest.TestCase):
                             str(ROOT / "tests/native/ReadModPacks.cs")], check=True)
             output = subprocess.check_output([str(exe), str(root)], text=True)
             self.assertEqual(output.splitlines(), ["alpha:1", "beta:0"])
-            self.check_result(root)
+            self.check_result(root, removed=True)
+            self.check_removal(root)
 
     @unittest.skipUnless(os.sys.platform == "darwin" and shutil.which("swiftc"), "requires macOS SwiftUI")
     def test_macos(self):
@@ -92,4 +116,5 @@ class ModPacksTests(unittest.TestCase):
                             str(ROOT / "tests/native/ReadModPacks.swift")], check=True)
             output = subprocess.check_output([str(exe), str(root)], text=True)
             self.assertEqual(output.splitlines(), ["alpha:1", "beta:0"])
-            self.check_result(root)
+            self.check_result(root, removed=True)
+            self.check_removal(root)

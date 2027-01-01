@@ -133,6 +133,27 @@ enum ModPacks {
         return result
     }
 
+    static func remove(_ id: String, in root: URL) throws -> URL {
+        guard let pack = try installed(in: root).first(where: { $0.id == id }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let directory = root.standardizedFileURL
+        guard directory.path != "/" else { throw CocoaError(.fileWriteInvalidFileName) }
+        let backups = directory.deletingLastPathComponent()
+            .appendingPathComponent(directory.lastPathComponent + "-backups", isDirectory: true)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: backups.path) && !plain(backups, directory: true) {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        try fm.createDirectory(at: backups, withIntermediateDirectories: true)
+        guard plain(backups, directory: true) else { throw CocoaError(.fileWriteInvalidFileName) }
+        let container = backups.appendingPathComponent(pack.id + "-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: container, withIntermediateDirectories: false)
+        let saved = container.appendingPathComponent(pack.id, isDirectory: true)
+        try fm.moveItem(at: directory.appendingPathComponent(pack.id), to: saved)
+        return saved
+    }
+
     static func setEnabled(_ id: String, _ enabled: Bool, in root: URL) throws {
         guard let pack = try installed(in: root).first(where: { $0.id == id }) else {
             throw CocoaError(.fileReadCorruptFile)
@@ -185,6 +206,23 @@ struct ModPacksSections: View {
                         if !pack.requires.isEmpty { Text("Requires: " + pack.requires).font(.caption) }
                         if !pack.incompatible.isEmpty { Text("Conflicts: " + pack.incompatible).font(.caption) }
                         if pack.clientRequired { Text("Client content required").font(.caption) }
+                    }
+                }
+                Button("Remove " + pack.name) {
+                    let alert = NSAlert()
+                    alert.messageText = "Remove " + pack.name + "?"
+                    alert.informativeText = "Close the game first. The pack will be moved to a backup folder."
+                    alert.addButton(withTitle: "Cancel")
+                    alert.addButton(withTitle: "Remove")
+                    if alert.runModal() == .alertSecondButtonReturn {
+                        do {
+                            let saved = try ModPacks.remove(pack.id, in: ModPacks.folder)
+                            let result = NSAlert()
+                            result.messageText = "Pack moved to backup"
+                            result.informativeText = saved.path
+                            result.runModal()
+                        } catch { self.error = error.localizedDescription }
+                        refresh()
                     }
                 }
             }
