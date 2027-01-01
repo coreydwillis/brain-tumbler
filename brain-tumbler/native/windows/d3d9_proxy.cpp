@@ -17,6 +17,8 @@
 
 #include "../../../src/core/frame_stack.h"
 #include "../../../src/adapter/win32_camera_hints.h"
+#include "../../../src/adapter/win32_video_blit.h"
+#include "../shared/psyvideo.h"
 #include "../../../src/adapter/win32_smart_camera.h"
 #include "../shared/psyframe_limit.h"
 #include "../shared/psyscene.h"
@@ -43,6 +45,7 @@ static int   g_trilinear = 0;
 static int   g_no_bloom = 0;
 static int   g_no_bloom_patched = 0;
 static int   g_cam_no_auto_level = 0;
+static int   g_video_4_3 = 0;
 static int   g_show_fps = 0;
 static int   g_frame_limit = 0;
 static int   g_cam_no_auto_level_patched = 0;
@@ -162,6 +165,8 @@ static void apply_kv(const char *key, const char *val) {
         g_trilinear = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_GFX_NO_BLOOM") == 0) {
         g_no_bloom = (atoi(val) != 0) ? 1 : 0;
+    } else if (_stricmp(key, "PSY_VIDEO_4_3") == 0) {
+        g_video_4_3 = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_CAM_NO_AUTO_LEVEL") == 0) {
         g_cam_no_auto_level = (atoi(val) != 0) ? 1 : 0;
     } else if (_stricmp(key, "PSY_FRAME_LIMIT") == 0) {
@@ -217,7 +222,7 @@ static void load_config_once() {
         "PSY_GFX_LOD", "PSY_GFX_DRAW_DIST", "PSY_GFX_FOG", "PSY_GFX_AF",
         "PSY_GFX_MSAA", "PSY_GFX_MIP_BIAS", "PSY_GFX_FOV", "PSY_GFX_BLUR_QUALITY",
         "PSY_GFX_SHADOW_RES", "PSY_GFX_ALPHA_TO_COV", "PSY_GFX_TRILINEAR",
-        "PSY_GFX_NO_BLOOM", "PSY_GFX_NO_MOTION_BLUR", "PSY_CAM_NO_AUTO_LEVEL",
+        "PSY_GFX_NO_BLOOM", "PSY_GFX_NO_MOTION_BLUR", "PSY_CAM_NO_AUTO_LEVEL", "PSY_VIDEO_4_3",
         "PSY_GFX_SHOW_FPS", "PSY_FRAME_LIMIT", "PSY_TWEAKS",
     };
     for (size_t i = 0; i < sizeof(env_keys) / sizeof(env_keys[0]); i++) {
@@ -942,6 +947,63 @@ static HRESULT STDMETHODCALLTYPE hook_SetSamplerState(
     return orig_SetSamplerState(dev, sampler, type, value);
 }
 
+// Only the Bink playback call is redirected. Other screen blits and game rendering
+// retain their original arguments. The game clears the target before each frame.
+struct VideoVec2 { float x, y; };
+using VideoBlit = int (__thiscall *)(void*, std::uint32_t, int, int, const VideoVec2*,
+                                   const VideoVec2*, const void*, float, void*, int);
+static VideoBlit g_video_blit = nullptr;
+static IDirect3DDevice9 *g_video_device = nullptr; // borrowed while the game renders
+
+static int __fastcall video_blit(void *self, void *, std::uint32_t texture, int target, int blend,
+    const VideoVec2 *pos, const VideoVec2 *scale, const void *color, float brightness, void *clip, int mesh) {
+    D3DVIEWPORT9 viewport = {};
+    if (g_video_device && SUCCEEDED(g_video_device->GetViewport(&viewport)) &&
+        viewport.Width > 0 && viewport.Height > 0 && viewport.Width <= 65535 && viewport.Height <= 65535) {
+        const auto r = psyvideo_pillarbox_4x3(static_cast<int>(viewport.Width), static_cast<int>(viewport.Height));
+        const VideoVec2 offset = {r.x, r.y};
+        const VideoVec2 size = {r.w / viewport.Width, r.h / viewport.Height};
+        return g_video_blit(self, texture, target, blend, &offset, &size, color, brightness, clip, mesh);
+    }
+    return g_video_blit(self, texture, target, blend, pos, scale, color, brightness, clip, mesh);
+}
+
+static void install_video_pillarbox(IDirect3DDevice9 *dev) {
+    if (!g_video_4_3) return;
+    if (g_video_blit) { g_video_device = dev; return; }
+    auto *image = reinterpret_cast<std::uint8_t*>(GetModuleHandleA(nullptr));
+    if (!image) return;
+    const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    const auto *nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(image + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC ||
+        nt->OptionalHeader.SizeOfImage <= 0x1163b0u) return;
+    const auto *section = IMAGE_FIRST_SECTION(nt);
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+        if (std::memcmp(section[i].Name, ".text", 5) != 0) continue;
+        const auto rva = section[i].VirtualAddress;
+        const auto size = section[i].Misc.VirtualSize;
+        if (rva >= nt->OptionalHeader.SizeOfImage || size > nt->OptionalHeader.SizeOfImage - rva) return;
+        const auto hit = psycoop::find_video_blit_call(image + rva, size, rva);
+        if (!hit) {
+            write_diag_log("[psygraphics-win] 4:3 video hook unavailable for this game build\n", false);
+            return;
+        }
+        auto *call = image + rva + *hit;
+        DWORD protection;
+        if (!VirtualProtect(call, 5, PAGE_EXECUTE_READWRITE, &protection)) return;
+        g_video_blit = reinterpret_cast<VideoBlit>(image + 0x1163b0u);
+        g_video_device = dev;
+        const auto rel = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&video_blit) -
+                                                     reinterpret_cast<std::uintptr_t>(call + 5));
+        std::memcpy(call + 1, &rel, sizeof(rel));
+        FlushInstructionCache(GetCurrentProcess(), call, 5);
+        DWORD ignored;
+        VirtualProtect(call, 5, protection, &ignored);
+        return;
+    }
+}
+
 static HRESULT STDMETHODCALLTYPE hook_CreateDevice(
     IDirect3D9 *d3d, UINT adapter, D3DDEVTYPE dev_type, HWND focus_wnd,
     DWORD behavior, D3DPRESENT_PARAMETERS *pp, IDirect3DDevice9 **out_dev
@@ -953,6 +1015,7 @@ static HRESULT STDMETHODCALLTYPE hook_CreateDevice(
     HRESULT hr = orig_CreateDevice(d3d, adapter, dev_type, focus_wnd, behavior, pp, out_dev);
     if (SUCCEEDED(hr) && out_dev && *out_dev) {
         IDirect3DDevice9 *dev = *out_dev;
+        install_video_pillarbox(dev);
         if (!orig_Reset)           orig_Reset           = (fn_Reset)hook_vtable_slot(dev, 16, (void *)hook_Reset);
         if (!orig_Present)         orig_Present         = (fn_Present)hook_vtable_slot(dev, 17, (void *)hook_Present);
         if (!orig_CreateTexture)   orig_CreateTexture   = (fn_CreateTexture)hook_vtable_slot(dev, 23, (void *)hook_CreateTexture);

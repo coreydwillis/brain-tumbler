@@ -118,7 +118,7 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
 | Falling in `MCTC` (`global.props.DeathPlane`) | Original path restored | Additional `MCTC` constants | **Done** (`Original Meat Circus` in `shared/tweaks/tweaks.lua`); needs live gameplay verification |
 | CD install detection & edition label | `4226fa1c...` / `8909288f...` | `cec69da1...` | **Done** in multiplayer launchers, `problem_report.store()`, and `LauncherCore.FindGameDir()` |
 | Opening Majesco logo (`MajescoLogo.bik`) | Present | Removed | **Recognized** in `video_skip_filter.h`; optional user-supplied copy CLI in `pc_cd.py` |
-| Prerendered video aspect ratio | 4:3 (`640x480`) | Full-viewport blit suggested by decompilation | **Math helper done** (`brain-tumbler/native/shared/psyvideo.h` + `test_psyvideo.c`); renderer hook and live check planned |
+| Prerendered video aspect ratio | 4:3 (`640x480`) | Full-viewport blit suggested by decompilation | **Windows native candidate**: the optional 4:3 video setting redirects the Bink playback blit. Other renderers and live verification remain open. |
 | Official patch 1.04 workflow | Unpatched → 1.04 | N/A | **Helpers + CLI done** (`pc_cd.py`); launcher UI flow planned |
 
 ## 7. Decompilation & Launcher Notes
@@ -128,7 +128,7 @@ Comparing compiled Lua 4.0 chunk constants in `MCTC.ppf` and `MCBB.ppf` identifi
   - Launchers and `problem_report.store()` detect CD installs by `Psychonauts.exe` SHA-256 (`4226fa1c...` unpatched and `8909288f...` for 1.04) and Windows `FindGameDir()` checks the default `Double Fine Productions\Psychonauts` folders.
   - The Windows launcher and CLI verify a user-supplied official **1.04 patch** and back up the original files before opening the patch wizard. Choose the unpatched CD folder in the wizard. The Windows launcher stores its backup in a protected `BrainTumbler-Patch-<id>` folder under the Windows system directory and displays the path after updating. Access may require administrator permission. The elevated patch action requires a local game installation whose files and parent directories cannot be modified by unprivileged users. The launcher refuses installations with writable paths. The backup uses the CLI manifest format and can be restored with `pc_cd.py restore <game_dir> <backup_dir>`. No patch files are hosted.
   - Add optional **Majesco Logo** extra sourced from the user's own CD install (`WorkResource/cutscenes/prerendered/MajescoLogo.bik`) or InstallShield cabinet extraction.
-  - Add optional **4:3 Videos** pillarbox toggle so full-frame cutscenes play at original proportions on widescreen displays.
+  - Verify **4:3 Videos** on native Windows with opening and story videos, then implement and verify the option for Recomp and the native Linux and macOS renderers. Track this in #630.
   - Keep **Original Meat Circus** toggles modular on modern Steam/GOG installs alongside widescreen and modern fixes.
 - **Still needed:**
   1. Test Brain Tumbler single-player and multiplayer on 1.04. The author reported the Disc 1 prompt for both builds; record the test environment when reproducing it.

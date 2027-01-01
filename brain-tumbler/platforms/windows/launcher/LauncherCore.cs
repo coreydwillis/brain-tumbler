@@ -150,6 +150,7 @@ namespace BrainTumbler
         public bool TrilinearFiltering = false;
         public bool NoBloom = false;
         public bool NoMotionBlur = false;
+        public bool PillarboxVideos = false;
         public bool ShowFramerate = false; // on the Display page, so resetting Enhanced Graphics keeps it
 
         // What new installs and Reset to Recommended use. The same on every platform.
@@ -186,6 +187,7 @@ namespace BrainTumbler
                     && !AlphaToCoverage
                     && !TrilinearFiltering
                     && !NoBloom
+                    && !PillarboxVideos
                     && !NoMotionBlur
                     && !ShowFramerate;
             }
@@ -206,6 +208,7 @@ namespace BrainTumbler
                 { "PSY_GFX_SHADOW_RES", ShadowResolution.ToString(CultureInfo.InvariantCulture) },
                 { "PSY_GFX_ALPHA_TO_COV", AlphaToCoverage ? "1" : "0" },
                 { "PSY_GFX_TRILINEAR", TrilinearFiltering ? "1" : "0" },
+                { "PSY_VIDEO_4_3", PillarboxVideos ? "1" : "0" },
                 { "PSY_GFX_NO_BLOOM", NoBloom ? "1" : "0" },
                 { "PSY_GFX_NO_MOTION_BLUR", NoMotionBlur ? "1" : "0" },
                 { "PSY_GFX_SHOW_FPS", ShowFramerate ? "1" : "0" },
@@ -1523,6 +1526,7 @@ namespace BrainTumbler
                             enh.ShadowResolution = MiniJson.Int(eg, "shadow_resolution", enh.ShadowResolution);
                             enh.AlphaToCoverage = MiniJson.Bool(eg, "alpha_to_coverage", enh.AlphaToCoverage);
                             enh.TrilinearFiltering = MiniJson.Bool(eg, "trilinear_filtering", enh.TrilinearFiltering);
+                            enh.PillarboxVideos = MiniJson.Bool(eg, "pillarbox_videos", enh.PillarboxVideos);
                             enh.NoBloom = MiniJson.Bool(eg, "disable_bloom", enh.NoBloom);
                             enh.NoMotionBlur = MiniJson.Bool(eg, "disable_motion_blur", enh.NoMotionBlur);
                             enh.ShowFramerate = MiniJson.Bool(eg, "show_framerate", enh.ShowFramerate);
@@ -1686,6 +1690,7 @@ namespace BrainTumbler
                         { "shadow_resolution", enh.ShadowResolution },
                         { "alpha_to_coverage", enh.AlphaToCoverage },
                         { "trilinear_filtering", enh.TrilinearFiltering },
+                        { "pillarbox_videos", enh.PillarboxVideos },
                         { "disable_bloom", enh.NoBloom },
                         { "disable_motion_blur", enh.NoMotionBlur },
                         { "show_framerate", enh.ShowFramerate },
@@ -1765,7 +1770,7 @@ namespace BrainTumbler
                     throw new InvalidOperationException("This level needs " + ProductInfo.Name + "'s graphics library, and it couldn't be put in the game folder. Another mod's d3d9.dll may be there.");
             }
 
-            if ((settings.FrameLimit != 0 || LoadAmbientVolume() >= 0) &&
+            if ((settings.FrameLimit != 0 || LoadAmbientVolume() >= 0 || enh.PillarboxVideos) &&
                 !SyncD3D9Proxy(gameDir, enh, !controls.AutoLevelCameraPitch, tweaks, true, settings.FrameLimit))
                 throw new InvalidOperationException("The graphics library could not be installed, so the requested options cannot be applied.");
 
