@@ -39,6 +39,39 @@ namespace BrainTumbler
             return data.TryGetValue(key, out value) ? value as string : null;
         }
 
+        // MiniJson represents numbers as doubles. Check the original token for
+        // formatVersion so 1.0 and 1e0 cannot be mistaken for an integer.
+        static bool IntegerVersion(string json)
+        {
+            int depth = 0, versions = 0;
+            for (int i = 0; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (c == '{' || c == '[') { depth++; continue; }
+                if (c == '}' || c == ']') { depth--; continue; }
+                if (c != '"') continue;
+                int start = i++;
+                while (i < json.Length && json[i] != '"')
+                {
+                    if (json[i] == '\\') i++;
+                    i++;
+                }
+                if (i >= json.Length) return false;
+                int end = i + 1, next = end;
+                while (next < json.Length && char.IsWhiteSpace(json[next])) next++;
+                if (depth != 1 || next >= json.Length || json[next] != ':') continue;
+                var key = MiniJson.Parse(json.Substring(start, end - start)) as string;
+                if (key != "formatVersion") continue;
+                versions++;
+                next++;
+                while (next < json.Length && char.IsWhiteSpace(json[next])) next++;
+                if (next >= json.Length || json[next++] != '1') return false;
+                while (next < json.Length && char.IsWhiteSpace(json[next])) next++;
+                if (next >= json.Length || (json[next] != ',' && json[next] != '}')) return false;
+            }
+            return versions == 1;
+        }
+
         public static List<ModPack> Installed(string root)
         {
             var packs = new List<ModPack>();
@@ -52,9 +85,10 @@ namespace BrainTumbler
                 try
                 {
                     if (new FileInfo(manifest).Length > 65536) continue;
-                    var data = MiniJson.Parse(File.ReadAllText(manifest)) as IDictionary<string, object>;
+                    string json = File.ReadAllText(manifest);
+                    var data = MiniJson.Parse(json) as IDictionary<string, object>;
                     object format;
-                    if (data == null || !data.TryGetValue("formatVersion", out format) ||
+                    if (data == null || !IntegerVersion(json) || !data.TryGetValue("formatVersion", out format) ||
                         !(format is double) || (double)format != 1 || Text(data, "id") != id) continue;
                     object authorValue;
                     if (data.TryGetValue("author", out authorValue) && !(authorValue is string)) continue;

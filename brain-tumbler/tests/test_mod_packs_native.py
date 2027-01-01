@@ -19,6 +19,12 @@ def fixture(root):
         ("beta", "main.lua.disabled", {}),
         ("bad-version", "main.lua", {"formatVersion": 2}),
         ("bad-author", "main.lua", {"author": 42}),
+        ("null-author", "main.lua", {"author": None}),
+        ("null-requires", "main.lua", {"requires": None}),
+        ("null-incompatible", "main.lua", {"incompatible": None}),
+        ("null-client", "main.lua", {"clientRequired": None}),
+        ("decimal-version", "main.lua", {"formatVersion": 1.0}),
+        ("exponent-version", "main.lua", {}),
         ("bad-id", "main.lua", {"id": "../bad-id"}),
         ("both", "main.lua", {}),
     ):
@@ -26,7 +32,10 @@ def fixture(root):
         folder.mkdir(parents=True)
         manifest = dict(formatVersion=1, id=name, name=name.title(), version="1.0", author="Author")
         manifest.update(extra)
-        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        data = json.dumps(manifest)
+        if name == "exponent-version":
+            data = data.replace('"formatVersion": 1', '"formatVersion": 1e0')
+        (folder / "manifest.json").write_text(data, encoding="utf-8")
         (folder / entry).write_text("-- test", encoding="utf-8")
         if name == "both":
             (folder / "main.lua.disabled").write_text("-- test", encoding="utf-8")

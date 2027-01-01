@@ -23,6 +23,61 @@ enum ModPacks {
         let requires: String?
         let incompatible: String?
         let clientRequired: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case formatVersion, id, name, version, author, requires, incompatible, clientRequired
+        }
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            func optional<T: Decodable>(_ type: T.Type, _ key: CodingKeys) throws -> T? {
+                guard fields.contains(key) else { return nil }
+                return try fields.decode(type, forKey: key)
+            }
+            formatVersion = try fields.decode(Int.self, forKey: .formatVersion)
+            id = try fields.decode(String.self, forKey: .id)
+            name = try fields.decode(String.self, forKey: .name)
+            version = try fields.decode(String.self, forKey: .version)
+            author = try optional(String.self, .author)
+            requires = try optional(String.self, .requires)
+            incompatible = try optional(String.self, .incompatible)
+            clientRequired = try optional(Bool.self, .clientRequired)
+        }
+    }
+
+    // JSONDecoder accepts integral decimal numbers for Int. Check the original
+    // top-level token as well, matching the pack validator.
+    private static func integerVersion(_ data: Data) -> Bool {
+        let bytes = Array(data)
+        var i = 0, depth = 0, versions = 0
+        func whitespace(_ b: UInt8) -> Bool { b == 32 || b == 9 || b == 10 || b == 13 }
+        while i < bytes.count {
+            let b = bytes[i]
+            if b == 123 || b == 91 { depth += 1; i += 1; continue }
+            if b == 125 || b == 93 { depth -= 1; i += 1; continue }
+            guard b == 34 else { i += 1; continue }
+            let start = i
+            i += 1
+            while i < bytes.count && bytes[i] != 34 {
+                if bytes[i] == 92 { i += 1 }
+                i += 1
+            }
+            guard i < bytes.count else { return false }
+            i += 1
+            var next = i
+            while next < bytes.count && whitespace(bytes[next]) { next += 1 }
+            guard depth == 1, next < bytes.count, bytes[next] == 58,
+                  let key = try? JSONDecoder().decode(String.self, from: Data(bytes[start..<i])),
+                  key == "formatVersion" else { continue }
+            versions += 1
+            next += 1
+            while next < bytes.count && whitespace(bytes[next]) { next += 1 }
+            guard next < bytes.count, bytes[next] == 49 else { return false }
+            next += 1
+            while next < bytes.count && whitespace(bytes[next]) { next += 1 }
+            guard next < bytes.count, bytes[next] == 44 || bytes[next] == 125 else { return false }
+        }
+        return versions == 1
     }
 
     static var folder: URL {
@@ -52,7 +107,7 @@ enum ModPacks {
             guard plain(file), let handle = try? FileHandle(forReadingFrom: file) else { continue }
             let data = try? handle.read(upToCount: 65537)
             try? handle.close()
-            guard let data, data.count <= 65536,
+            guard let data, data.count <= 65536, integerVersion(data),
                   let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
                   manifest.formatVersion == 1, manifest.id == id,
                   !manifest.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
