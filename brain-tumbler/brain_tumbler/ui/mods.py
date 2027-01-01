@@ -4,7 +4,7 @@ from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk
 
-from ..core.mods import installed_packs, set_enabled
+from ..core.mods import installed_packs, remove_pack, set_enabled
 
 
 def mods_folder() -> Path:
@@ -63,5 +63,27 @@ class ModsPage(Adw.PreferencesPage):
                     GLib.idle_add(self.refresh)
 
             row.connect("notify::active", changed)
+            remove = Gtk.Button(label="Remove", valign=Gtk.Align.CENTER)
+            remove.connect("clicked", lambda _button, pack=pack: self.confirm_remove(pack))
+            row.add_suffix(remove)
             self.packs.add(row)
             self.rows.append(row)
+
+    def confirm_remove(self, pack):
+        dialog = Adw.AlertDialog(heading="Remove " + pack.name + "?",
+                                 body="Close the game first. The pack will be moved to a backup folder.")
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("remove", "Remove")
+        dialog.set_close_response("cancel")
+        dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def answered(_dialog, response):
+            if response == "remove":
+                def remove():
+                    saved = remove_pack(mods_folder(), pack.id)
+                    self.notify("Pack moved to " + str(saved))
+                self.perform(remove)
+                self.perform(self.refresh)
+
+        dialog.connect("response", answered)
+        dialog.present(self)

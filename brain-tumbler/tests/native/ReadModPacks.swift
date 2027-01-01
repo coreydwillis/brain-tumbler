@@ -9,5 +9,6 @@ struct ReadModPacks {
         }
         try ModPacks.setEnabled("alpha", false, in: root)
         try ModPacks.setEnabled("beta", true, in: root)
+        _ = try ModPacks.remove("beta", in: root)
     }
 }

@@ -11,6 +11,7 @@ namespace BrainTumbler
         readonly List<ModPack> installedMods = new List<ModPack>();
         FluentCombo modChoice;
         FluentButton modToggle;
+        FluentButton modRemove;
         InkLabel modDetails;
 
         Surface BuildModsPage()
@@ -26,7 +27,8 @@ namespace BrainTumbler
             var row = AddRow(page, y + 64, "Installed Pack", "Choose a pack to view its state.", modChoice);
             modDetails = row.Help;
             modToggle = HostingButton("Enable", true, ToggleMod);
-            AddRow(page, y + 128, "Pack State", "Disabled packs stay on disk.", modToggle);
+            modRemove = HostingButton("Remove", false, RemoveMod);
+            AddRow(page, y + 128, "Pack State", "Removal moves the pack to a backup folder.", modToggle, modRemove);
             return page;
         }
 
@@ -69,6 +71,7 @@ namespace BrainTumbler
             int i = modChoice.SelectedIndex;
             bool valid = i >= 0 && i < installedMods.Count;
             modToggle.Enabled = valid;
+            modRemove.Enabled = valid;
             if (!valid)
             {
                 modDetails.Text = "No installed packs. Install a pack in Mod Studio, then refresh.";
@@ -80,6 +83,22 @@ namespace BrainTumbler
             if (!string.IsNullOrEmpty(pack.Incompatible)) modDetails.Text += " · Conflicts: " + pack.Incompatible;
             if (pack.ClientRequired) modDetails.Text += " · Client content required";
             modToggle.Text = pack.Enabled ? "Disable" : "Enable";
+        }
+
+        void RemoveMod()
+        {
+            int i = modChoice.SelectedIndex;
+            if (i < 0 || i >= installedMods.Count) return;
+            var pack = installedMods[i];
+            if (MessageBox.Show(this, "Close the game before removing " + pack.Name + ". Move this pack to a backup folder?",
+                "Remove Mod Pack", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            try
+            {
+                string saved = ModPacks.Remove(ModsFolder(), pack.Id);
+                MessageBox.Show(this, "Pack moved to " + saved, "Mods");
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Mods"); }
+            ReloadMods();
         }
 
         void ToggleMod()

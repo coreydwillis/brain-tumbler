@@ -95,3 +95,32 @@ def set_enabled(root: Path, pack_id: str, enabled: bool) -> None:
     if os.path.lexists(target):
         raise ValueError("The mod entry point already exists.")
     source.rename(target)
+
+
+def remove_pack(root: Path, pack_id: str) -> Path:
+    """Move a recognized pack to a new sibling backup, preserving local edits."""
+    import tempfile
+
+    pack = next((p for p in installed_packs(root) if p.id == pack_id), None)
+    if pack is None:
+        raise ValueError("This mod pack is missing or invalid.")
+    root = Path(os.path.abspath(root))
+    if root == root.parent:
+        raise ValueError("The mods folder must have a parent folder.")
+    backups = root.with_name(root.name + "-backups")
+    if os.path.lexists(backups) and not _plain(backups, directory=True):
+        raise ValueError("The backup folder must be a regular directory.")
+    backups.mkdir(exist_ok=True)
+    if not _plain(backups, directory=True):
+        raise ValueError("The backup folder must be a regular directory.")
+    container = Path(tempfile.mkdtemp(prefix=pack.id + "-", dir=backups))
+    saved = container / pack.id
+    try:
+        (root / pack.id).rename(saved)
+    except OSError:
+        try:
+            container.rmdir()
+        except OSError:
+            pass
+        raise
+    return saved

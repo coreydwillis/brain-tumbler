@@ -5,8 +5,11 @@
 The Mods page lists installed version 1 packs, shows their requirements and
 lets you enable or disable each pack. Changes apply the next time the game
 loads mods. Open Folder shows the files and Refresh picks up external changes.
-Install, update and remove ZIP packs in the standalone Mod Studio's Mod Packs
-window. Loose Lua mods remain supported and are not listed on this page.
+Remove a selected pack from the launcher after closing the game. The launcher
+moves the complete pack to a new folder inside a sibling `-backups` directory
+and shows the location. To restore it, close the game and move the pack folder
+back into the mods directory. Install and update ZIP packs in the standalone
+Mod Studio's Mod Packs window. Loose Lua mods remain supported and are not listed on this page.
 
 
 The offline mod pack tool validates, exports and installs Lua source packs.
