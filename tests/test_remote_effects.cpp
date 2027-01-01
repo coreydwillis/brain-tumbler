@@ -171,7 +171,7 @@ void run(const std::string& script) {
                              "reap_fx", "clear_fx", "free_fx_slot", "burst_fx", "hold_fx", "shockwave", "show_revived",
                              "share_cloud", "find_grenade_cb", "watch_own_throw", "show_cloud",
                              "clear_invisibility", "set_invisibility", "cleanup_actor_fx", "rail_fx", "sync_rail_fx", "sync_actor_particles", "sync_actor_fx", "show_ping", "set_puppet_seeker", "role_prefix",
-                             "tick_mode_aura", "clear_role_marker", "tick_role_marker", "local_emote_fx", "remote_emote_fx"})
+                             "tick_mode_aura", "clear_role_marker", "tick_role_marker", "set_local_hunt_seeker", "tick_local_hunt_seeker_marker", "local_emote_fx", "remote_emote_fx"})
         code += function(lua, name) + "\n";
 
     lua_State* L = luaL_newstate();
@@ -586,6 +586,30 @@ void test_mode_role_markers() {
     )");
 }
 
+void test_local_hunt_seeker_marker() {
+    run(R"(
+        Global = {player = {x = 10, y = 20, z = 30}}
+        __psycoop_role_markers, __psycoop_puppet_seeker, __psycoop_frozen = {}, {}, {}
+        function __psycoop_spawn_fx_prop(name, mesh) return {name = name} end
+        __psycoop_set_local_hunt_seeker(0)
+        __psycoop_tick_local_hunt_seeker_marker()
+        assert(not __psycoop_role_markers[-3])
+        __psycoop_set_local_hunt_seeker(1)
+        __psycoop_tick_local_hunt_seeker_marker()
+        local marker = __psycoop_role_markers[-3].ent
+        assert(marker.on == 1 and marker.r == 1 and marker.g == 0.48 and marker.y == 255)
+        Global.player.x = 40
+        __psycoop_tick_local_hunt_seeker_marker()
+        assert(marker.x == 40)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_local_hunt_seeker_marker()
+        assert(marker.on == 0)
+        __psycoop_photo_mode = 0
+        __psycoop_set_local_hunt_seeker(0)
+        assert(dead[marker] and not __psycoop_role_markers[-3])
+    )");
+}
+
 void test_mode_aura_pulse() {
     run(R"(
         local now, calls, alpha = 0, 0, 0
@@ -678,6 +702,7 @@ int main() {
     test_puppet_role_transitions();
     test_mode_aura_pulse();
     test_mode_role_markers();
+    test_local_hunt_seeker_marker();
     test_emote_duration_units();
     std::cout << "test_remote_effects: ok\n";
 }
