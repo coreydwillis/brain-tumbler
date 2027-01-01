@@ -61,6 +61,9 @@ files. Staging installs into the directory you specify and refuses to replace
 an existing mod. Set `BRAIN_TUMBLER_MODS_DIR` to the absolute path of that
 directory in the environment used to launch the game. The commands do not start
 the game or change launcher settings. Close the game before changing test mods.
+The launcher's Open Multiplayer Mods Folder command uses the override too.
+On Windows, an override also skips copying bundled examples into the game
+folder, keeping a Mod Studio test separate from the normal installation.
 
 A source folder contains a root manifest.json and main.lua. Additional .txt or
 .md documentation may be included in subdirectories. The exporter can include

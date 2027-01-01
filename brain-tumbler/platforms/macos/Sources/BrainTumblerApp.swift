@@ -2585,8 +2585,10 @@ struct ContentView: View {
                     NSWorkspace.shared.open(folder)
                 }
                 Button("Open Multiplayer Mods Folder") {
-                    let folder = FileManager.default.homeDirectoryForCurrentUser
-                        .appendingPathComponent("Library/Application Support/BrainTumblerMultiplayer/mods", isDirectory: true)
+                    let override = ProcessInfo.processInfo.environment["BRAIN_TUMBLER_MODS_DIR"]
+                    let folder = override.flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+                        ?? FileManager.default.homeDirectoryForCurrentUser
+                            .appendingPathComponent("Library/Application Support/BrainTumblerMultiplayer/mods", isDirectory: true)
                     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     NSWorkspace.shared.open(folder)
                 }

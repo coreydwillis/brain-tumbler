@@ -2067,7 +2067,7 @@ class PsychonautsWindow(Adw.ApplicationWindow):
             ("check-updates", lambda *_: self._check_updates_async(manual=True)),
             ("open-config", lambda *_: self._open_folder(display_settings_path().parent)),
             # Where the multiplayer mod keeps them (src/adapter/linux_preload_adapter.cpp)
-            ("open-mods", lambda *_: self._open_folder(Path.home() / ".local/share/brain-tumbler-multiplayer/mods")),
+            ("open-mods", lambda *_: self._open_mods_folder()),
             ("open-logs", lambda *_: self._open_folder(Path.home() / ".local/share/brain-tumbler-multiplayer")),
             ("problem-report", lambda *_: self._make_problem_report()),
             ("about", lambda *_: self._open_about()),
@@ -2774,6 +2774,11 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         save_launcher_config(self.cfg)
         self._populate_ui()
         self.toast_overlay.add_toast(Adw.Toast.new("Enhanced Graphics reset"))
+
+    def _open_mods_folder(self) -> None:
+        import os
+        override = os.environ.get("BRAIN_TUMBLER_MODS_DIR")
+        self._open_folder(Path(override) if override else Path.home() / ".local/share/brain-tumbler-multiplayer/mods")
 
     def _open_folder(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)

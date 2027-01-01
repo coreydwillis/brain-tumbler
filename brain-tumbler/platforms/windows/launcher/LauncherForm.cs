@@ -208,14 +208,23 @@ namespace BrainTumbler
             advanced.DropDownItems.Add("Open Settings Folder", null, (o, e) =>
                 WindowsFiles.OpenFolder(Path.GetDirectoryName(LauncherCore.ConfigPath)));
             var gameDir = tbGameDir.Text.Trim();
-            if (LauncherCore.IsValidGameDir(gameDir))
+            var modsOverride = Environment.GetEnvironmentVariable("BRAIN_TUMBLER_MODS_DIR");
+            if (!string.IsNullOrEmpty(modsOverride) || LauncherCore.IsValidGameDir(gameDir))
             {
-                var modsDir = Path.Combine(gameDir, "brain_tumbler_mods");
                 advanced.DropDownItems.Add("Open Multiplayer Mods Folder", null, (o, e) =>
                 {
-                    try { Directory.CreateDirectory(modsDir); } catch (Exception) { }
-                    WindowsFiles.OpenFolder(Directory.Exists(modsDir) ? modsDir : gameDir);
+                    try
+                    {
+                        var modsDir = string.IsNullOrEmpty(modsOverride)
+                            ? Path.Combine(gameDir, "brain_tumbler_mods") : modsOverride;
+                        Directory.CreateDirectory(modsDir);
+                        WindowsFiles.OpenFolder(modsDir);
+                    }
+                    catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not open mods folder"); }
                 });
+            }
+            if (LauncherCore.IsValidGameDir(gameDir))
+            {
                 // brain-tumbler.log is in the game's folder
                 advanced.DropDownItems.Add("Open Multiplayer Logs", null, (o, e) => WindowsFiles.OpenFolder(gameDir));
             }
