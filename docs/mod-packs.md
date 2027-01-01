@@ -24,7 +24,8 @@ workflow.
 
 For installed packs, open **Mod Packs** in the editor and choose the mods
 directory used by your game. See [Installing Community Mods](modding-api.md#installing-community-mods)
-for its location. The manager shows each pack's name, version, author, and state.
+for its location. If the folder does not exist, use **Enter Path**. The first
+ZIP installation creates that folder. The manager shows each pack's name, version, author, and state.
 Select a pack for additional manifest details or to enable, disable, update,
 or remove it. Install ZIP uses the same validation as the command-line installer.
 Updates and removals keep the previous files in a separate sibling backup folder

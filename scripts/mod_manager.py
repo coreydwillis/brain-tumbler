@@ -9,7 +9,7 @@ import mod_pack
 
 def open_pack_manager(parent):
     import tkinter as tk
-    from tkinter import filedialog, messagebox, ttk
+    from tkinter import filedialog, messagebox, simpledialog, ttk
 
     window = tk.Toplevel(parent)
     window.title("Brain Tumbler Mod Packs")
@@ -20,9 +20,11 @@ def open_pack_manager(parent):
     folder_text = tk.StringVar(value="Choose the mods folder used by your game.")
     status = tk.StringVar(value="Close the game before changing packs.")
 
-    toolbar = ttk.Frame(window, padding=8)
-    toolbar.pack(fill="x")
+    folder_bar = ttk.Frame(window, padding=8)
+    folder_bar.pack(fill="x")
     ttk.Label(window, textvariable=folder_text, padding=(8, 0), wraplength=630).pack(anchor="w")
+    toolbar = ttk.Frame(window, padding=(8, 8, 8, 0))
+    toolbar.pack(fill="x")
 
     listing = ttk.Frame(window, padding=8)
     listing.pack(fill="both", expand=True)
@@ -66,7 +68,8 @@ def open_pack_manager(parent):
         details.configure(state="disabled")
         for action in (toggle, update_button, remove_button):
             action.configure(state="normal" if pack_id in packs else "disabled")
-        for action in (opener, installer, refresher):
+        opener.configure(state="normal" if folder is not None and folder.is_dir() else "disabled")
+        for action in (installer, refresher):
             action.configure(state="normal" if folder is not None else "disabled")
 
     def show_packs(rows, keep=None):
@@ -85,17 +88,27 @@ def open_pack_manager(parent):
     def refresh(keep=None):
         show_packs(mod_pack.installed_packs(folder), keep)
 
-    def choose_folder():
+    def use_folder(path):
         nonlocal folder
-        chosen = filedialog.askdirectory(parent=window, title="Choose the game's mods folder", mustexist=True)
-        if not chosen:
+        if not path:
             return
-        chosen = Path(chosen).absolute()
+        chosen = Path(path).expanduser().absolute()
         rows = mod_pack.installed_packs(chosen)
         folder = chosen
         folder_text.set(str(folder))
         show_packs(rows)
-        status.set("Close the game before changing packs.")
+        if folder.is_dir():
+            status.set("Close the game before changing packs.")
+        else:
+            status.set("Install a ZIP to create this mods folder.")
+
+    def choose_folder():
+        use_folder(filedialog.askdirectory(parent=window, title="Choose the game's mods folder", mustexist=True))
+
+    def enter_path():
+        chosen = simpledialog.askstring("Mods folder", "Enter the game's mods folder path",
+                                        parent=window, initialvalue=str(folder) if folder else "")
+        use_folder(chosen)
 
     def open_folder():
         if os.name == "nt":
@@ -141,13 +154,14 @@ def open_pack_manager(parent):
             refresh()
             status.set(f"Moved {name} to {saved}.")
 
-    def button(title, action):
-        control = ttk.Button(toolbar, text=title, command=lambda: report(action))
+    def button(title, action, container=toolbar):
+        control = ttk.Button(container, text=title, command=lambda: report(action))
         control.pack(side="left", padx=(0, 4))
         return control
 
-    button("Choose Folder", choose_folder)
-    opener = button("Open Folder", open_folder)
+    button("Choose Folder", choose_folder, folder_bar)
+    button("Enter Path", enter_path, folder_bar)
+    opener = button("Open Folder", open_folder, folder_bar)
     installer = button("Install ZIP", install_pack)
     toggle = button("Enable", toggle_pack)
     update_button = button("Update", update_pack)
