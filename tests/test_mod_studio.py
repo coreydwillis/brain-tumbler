@@ -1,5 +1,6 @@
 import json
 import os
+import plistlib
 from pathlib import Path
 import sys
 import tempfile
@@ -9,7 +10,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import mod_pack
-from mod_studio import Project
+from mod_studio import Project, launch_test
 
 
 class ProjectTests(unittest.TestCase):
@@ -37,6 +38,48 @@ class ProjectTests(unittest.TestCase):
             self.project.export(output)
         mod_pack.stage_project(self.folder, self.root / "test-mods")
         self.assertTrue((self.root / "test-mods/sample/main.lua").is_file())
+
+    def test_launch_uses_an_independent_snapshot_and_child_environment(self):
+        launcher = self.root / "Brain Tumbler.exe"
+        launcher.touch()
+        with patch("mod_studio.subprocess.Popen") as spawn:
+            with patch.dict(os.environ, {"BRAIN_TUMBLER_HOST_FILE": "other-room",
+                                         "BRAIN_TUMBLER_HOST_PASSWORD": "example"}):
+                first = launch_test(self.project, launcher, self.root)
+                second = launch_test(self.project, launcher, self.root)
+                self.assertEqual(os.environ["BRAIN_TUMBLER_HOST_FILE"], "other-room")
+        self.assertNotEqual(first, second)
+        self.assertTrue((first / "sample" / "main.lua").is_file())
+        self.assertTrue((second / "sample" / "main.lua").is_file())
+        args, kwargs = spawn.call_args
+        self.assertEqual(args, ([str(launcher.resolve())],))
+        self.assertEqual(kwargs["cwd"], launcher.resolve().parent)
+        self.assertEqual(kwargs["env"]["BRAIN_TUMBLER_MODS_DIR"], str(second))
+        self.assertNotIn("BRAIN_TUMBLER_HOST_FILE", kwargs["env"])
+        self.assertNotIn("BRAIN_TUMBLER_HOST_PASSWORD", kwargs["env"])
+
+    def test_failed_launch_removes_only_its_snapshot(self):
+        launcher = self.root / "Brain Tumbler.exe"
+        launcher.touch()
+        other = self.root / "brain-tumbler-test-existing"
+        other.mkdir()
+        with patch("mod_studio.subprocess.Popen", side_effect=OSError("failed to start")):
+            with self.assertRaisesRegex(OSError, "failed to start"):
+                launch_test(self.project, launcher, self.root)
+        self.assertEqual(list(self.root.glob("brain-tumbler-test-*")), [other])
+
+    @unittest.skipIf(os.name == "nt", "macOS bundle execution uses POSIX paths")
+    def test_launch_resolves_macos_bundle_executable(self):
+        launcher = self.root / "Brain Tumbler.app"
+        executable = launcher / "Contents/MacOS/BrainTumbler"
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+        (launcher / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleExecutable": executable.name,
+        }))
+        with patch("mod_studio.sys.platform", "darwin"), patch("mod_studio.subprocess.Popen") as spawn:
+            launch_test(self.project, launcher, self.root)
+        self.assertEqual(spawn.call_args.args, ([str(executable.resolve())],))
 
     def test_external_change_does_not_overwrite_either_file(self):
         original = self.project.original["manifest.json"]

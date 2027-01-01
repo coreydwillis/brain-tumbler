@@ -28,11 +28,16 @@ enum Multiplayer {
         } else if let gameApp {
             config.arguments = ["--game-dir", gameApp.path]
         }
-        if let shared, hostFile == nil { config.environment = ["BT_SHARED_BRAIN": shared] }
+        var environment: [String: String] = [:]
+        if let modsDir = ProcessInfo.processInfo.environment["BRAIN_TUMBLER_MODS_DIR"], !modsDir.isEmpty {
+            environment["BRAIN_TUMBLER_MODS_DIR"] = modsDir
+        }
+        if let shared, hostFile == nil { environment["BT_SHARED_BRAIN"] = shared }
         if let hostFile {
             config.arguments += ["--host", hostFile.path]
-            if !password.isEmpty { config.environment = ["BRAIN_TUMBLER_HOST_PASSWORD": password] }
+            if !password.isEmpty { environment["BRAIN_TUMBLER_HOST_PASSWORD"] = password }
         }
+        if !environment.isEmpty { config.environment = environment }
         NSWorkspace.shared.openApplication(at: app, configuration: config) { _, error in
             DispatchQueue.main.async { completion(error) }
         }

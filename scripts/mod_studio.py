@@ -1,6 +1,10 @@
 """Edit and export local Brain Tumbler mod projects using Tk."""
 import os
+import plistlib
+import shutil
 import stat
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 
@@ -114,6 +118,40 @@ class Project:
         return manifest
 
 
+def launch_test(project, launcher, test_folder):
+    """Start the selected launcher with a snapshot of this project as its only mod."""
+    program = Path(launcher).resolve(strict=True)
+    if sys.platform == "darwin" and program.suffix.lower() == ".app":
+        with (program / "Contents/Info.plist").open("rb") as stream:
+            metadata = plistlib.load(stream)
+        executable = metadata.get("CFBundleExecutable") if isinstance(metadata, dict) else None
+        if (not isinstance(executable, str) or Path(executable).name != executable
+                or executable in ("", ".", "..")):
+            raise mod_pack.PackError("Choose an app with a valid bundle executable")
+        program = program / "Contents/MacOS" / executable
+    if not program.is_file() or (os.name == "nt" and program.suffix.lower() != ".exe"):
+        raise mod_pack.PackError("Choose the Brain Tumbler launcher executable")
+
+    parent = Path(test_folder).resolve(strict=True)
+    if project.folder.resolve() in (parent, *parent.parents):
+        raise mod_pack.PackError("Choose a test folder outside the project")
+    data, _ = project.validated_pack()
+    staged = Path(tempfile.mkdtemp(prefix="brain-tumbler-test-", dir=parent))
+    try:
+        if os.name == "nt" and len(str(staged).encode("mbcs")) >= 1024:
+            raise mod_pack.PackError("Choose a shorter test folder path")
+        mod_pack.install_data(data, staged)
+        env = os.environ.copy()
+        env["BRAIN_TUMBLER_MODS_DIR"] = str(staged)
+        env.pop("BRAIN_TUMBLER_HOST_FILE", None)
+        env.pop("BRAIN_TUMBLER_HOST_PASSWORD", None)
+        subprocess.Popen([str(program)], cwd=program.parent, env=env)
+    except (OSError, ValueError):
+        shutil.rmtree(staged)
+        raise
+    return staged
+
+
 def main():
     import tkinter as tk
     from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -122,6 +160,7 @@ def main():
     window.title("Brain Tumbler Mod Studio")
     window.geometry("900x650")
     project = None
+    test_launcher = None
     status = tk.StringVar(value="Open or create a project to begin.")
     toolbar = ttk.Frame(window, padding=8)
     toolbar.pack(fill="x")
@@ -234,6 +273,21 @@ def main():
             manifest = mod_pack.stage_project(project.folder, folder)
             status.set(f"Staged {manifest['name']} in {folder}")
 
+    def test_in_game():
+        nonlocal test_launcher
+        if not saved_project():
+            return
+        launcher = filedialog.askopenfilename(parent=window, title="Choose the Brain Tumbler launcher",
+                                              initialdir=test_launcher.parent if test_launcher else None)
+        if not launcher:
+            return
+        folder = filedialog.askdirectory(parent=window, title="Choose where to keep the test snapshot",
+                                         mustexist=True)
+        if folder:
+            staged = launch_test(project, launcher, folder)
+            test_launcher = Path(launcher)
+            status.set(f"Opened Brain Tumbler. Launch multiplayer to test the mod in {staged}.")
+
     def close():
         def finish():
             if leave():
@@ -241,7 +295,7 @@ def main():
         report(finish)
 
     for title, action in (("New", new_project), ("Open", open_project), ("Save", save),
-                          ("Validate", validate), ("Export", export), ("Stage", stage)):
+                          ("Validate", validate), ("Export", export), ("Stage", stage), ("Test in Game", test_in_game)):
         ttk.Button(toolbar, text=title, command=lambda fn=action: report(fn)).pack(side="left", padx=3)
     window.protocol("WM_DELETE_WINDOW", close)
     window.mainloop()
