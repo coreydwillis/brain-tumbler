@@ -2185,8 +2185,30 @@ void test_web_busters(Lobby& lobby) {
     GameModeManager::offer_web_spots(host, initial);
     for (int i = 0; i < 60 && GameModeManager::web_spots(host).empty(); ++i) tick();
     REQUIRE(GameModeManager::web_spots(host).size() == 4);
-    gm.stop_round(host, nullptr);
 
+    const auto finish_and_restart = [&] {
+        const auto round = lobby.global("roundNumber");
+        for (int i = 0; i < 90 && gm.round_state(host) == RoundState::Active; ++i) tick(1.0f);
+        REQUIRE(gm.round_state(host) == RoundState::Ended);
+        for (int i = 0; i < 12 && gm.round_state(host) == RoundState::Ended; ++i) tick(1.0f);
+        REQUIRE(gm.round_state(host) == RoundState::Active && lobby.global("roundNumber") == round + 1);
+    };
+
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/modeset web_maps 0"));
+    finish_and_restart();
+    REQUIRE(lobby.text("arenaLevel") == "CAMA");
+    REQUIRE(GameModeManager::web_spots(host).empty());
+
+    // Revalidate the trial geometry in the rematch, then turn rotation on.
+    GameModeManager::offer_web_spots(host, initial);
+    for (int i = 0; i < 60 && GameModeManager::web_spots(host).empty(); ++i) tick();
+    REQUIRE(GameModeManager::web_spots(host).size() == 4);
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/modeset web_maps 1"));
+    finish_and_restart();
+    REQUIRE(GameModeManager::is_web_map(lobby.text("arenaLevel")));
+
+    // A failed trial still falls back to an established map even with rotation disabled.
+    REQUIRE(gm.handle_chat_command(host, nullptr, "/modeset web_maps 0"));
     gm.start_web_busters(host, &lobby.game[0], "CAJA", 60.0f);
     for (int i = 0; i < 180 && lobby.text("arenaLevel") == "CAJA"; ++i) tick();
     REQUIRE(GameModeManager::is_web_map(lobby.text("arenaLevel")));
