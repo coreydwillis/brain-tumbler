@@ -11,6 +11,30 @@ import audit_emotes as audit
 
 
 class EmoteAuditTests(unittest.TestCase):
+    def test_help_follow_and_praise_voice_matches(self):
+        mods = ROOT / "src/mods"
+        rows = audit.selections((mods / "character_registry.h").read_text(encoding="utf-8"),
+                                (mods / "emote_tables.h").read_text(encoding="utf-8"))
+        cues = {(name, emote): cue for name, emote, _, cue, _ in rows}
+        for key, expected in {
+            ("sasha", "Help"): "SAAK018SA@savoice",
+            ("ford", "Help"): "CAFV000FO@cavoice",
+            ("ford", "GG"): "CAKX001FO@cavoice",
+            ("gman", "Help"): "MMAD002GM@mmvoice",
+            ("edgar", "Help"): "BVED002ED@bvvoice",
+            ("becky", "Help"): "THSD045BE@thvoice",
+            ("augustus", "Follow"): "MCFU021EV@mcvoice",
+            ("lampita", "Help"): "BVOT001LA@bvvoice",
+            ("maloof", "Wave"): "CAHA003MF@cavoice",
+            ("kidcoach", "Wave"): "MCAD003OL@mcvoice",
+            ("denmother", "Wave"): "MMAP000DM@mmvoice",
+        }.items():
+            self.assertEqual(cues[key], expected, key)
+        for name in ("pigtaildancer", "afrodancer", "conedancer", "tophatdancer"):
+            self.assertEqual(cues[name, "Wave"], "MIDD008DN@mivoice")
+            self.assertEqual(cues[name, "Dance"], "MIDD021DN@mivoice")
+            self.assertEqual(cues[name, "Help"], "MIDD020DN@mivoice")
+
     def test_native_lengths_check_headers(self):
         class Package:
             files = {"good": True, "bad": True, "invalid": True}
@@ -334,7 +358,7 @@ class EmoteAuditTests(unittest.TestCase):
         for key, expected in {
             ("fred", "Wave"): "ASWV001FR@asvoice",
             ("fredtshirt", "Wave"): "ASWV001FR@asvoice",
-            ("maloof", "Wave"): "CAFE001MF@cavoice",
+            ("maloof", "Wave"): "CAHA003MF@cavoice",
             ("vernon", "Wave"): "CACO001VE@cavoice",
             ("chloe", "Dance"): "MIAB006CH@mivoice",
         }.items():
