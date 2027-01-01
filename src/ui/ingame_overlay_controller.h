@@ -475,6 +475,14 @@ public:
                 adapter.play_sound_cue("MenuLetterToggle");
             } else if (right_pressed) {
                 gm.handle_chat_command(net, &adapter, "/radio queue " + std::to_string(radio_picker_selected_ + 1));
+            } else if (space_pressed) {
+                const auto queue = radio_queue(net.session().global_sync_table());
+                for (std::size_t i = 0; i < queue.size(); ++i) {
+                    if (queue[i] == radio_picker_selected_ + 1) {
+                        gm.handle_chat_command(net, &adapter, "/radio queue remove " + std::to_string(i + 1));
+                        break;
+                    }
+                }
             } else if (enter_pressed) {
                 gm.handle_chat_command(net, &adapter, "/radio play " + std::to_string(radio_picker_selected_ + 1));
                 radio_picker_open_ = false;
@@ -2739,11 +2747,17 @@ private:
             st.open = true;
             st.show_row_numbers = false;
             st.title = "RADIO TRACKS";
-            st.subtitle = "Choose a track to play or queue.";
-            st.footer_hint = "UP/DOWN PICK | ENTER PLAY | RIGHT QUEUE | ESC BACK";
+            st.subtitle = "Choose a track to play or queue. Queue numbers show playback order.";
+            st.footer_hint = "UP/DOWN PICK | ENTER PLAY | RIGHT QUEUE | SPACE REMOVE | ESC BACK";
             st.selected_index = radio_picker_selected_;
-            for (std::size_t i = 0; i < kRadioTracks.size(); ++i)
-                st.items.push_back(std::string(kRadioTracks[i].name) + (current == static_cast<int>(i + 1) ? "  (PLAYING)" : ""));
+            const auto queue = radio_queue(net.session().global_sync_table());
+            for (std::size_t i = 0; i < kRadioTracks.size(); ++i) {
+                std::string label = kRadioTracks[i].name;
+                if (current == static_cast<int>(i + 1)) label += "  (PLAYING)";
+                for (std::size_t q = 0; q < queue.size(); ++q)
+                    if (queue[q] == static_cast<int>(i + 1)) label += "  [Q" + std::to_string(q + 1) + "]";
+                st.items.push_back(label);
+            }
             return st;
         }
         if (mode_picker_open_) {

@@ -4,6 +4,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <random>
 #include <cstdint>
 #include <optional>
@@ -128,6 +129,15 @@ inline bool enqueue_radio_track(SyncTable& table, int track) {
     set_radio_queue(table, queue);
     return true;
 }
+// Positions are one-based, matching the queue shown to players.
+inline bool remove_radio_queue_position(SyncTable& table, std::size_t position) {
+    auto queue = radio_queue(table);
+    if (position == 0 || position > queue.size()) return false;
+    queue.erase(queue.begin() + static_cast<std::ptrdiff_t>(position - 1));
+    set_radio_queue(table, queue);
+    return true;
+}
+
 inline int take_next_radio_track(int current, SyncTable& table, bool automatic) {
     auto queue = radio_queue(table);
     if (!queue.empty()) {

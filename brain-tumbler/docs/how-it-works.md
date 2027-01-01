@@ -4,6 +4,8 @@ This page is for the curious. It explains exactly what Brain Tumbler changes, wh
 
 During multiplayer rounds, gold and cyan thought bubbles identify Psychic Crown and Capture the Brain carriers. The local player sees their own marker too.
 
+The multiplayer radio browser shows queued tracks in playback order. The host can queue or remove tracks from the browser, and everyone can inspect the queue with /radio queue list.
+
 ## Contents
 
 - [Overview](#overview)

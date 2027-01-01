@@ -20,6 +20,10 @@ In Psychic Hot Potato, look for the red aura and `[BOMB]` nameplate to identify 
 
 In Psychic Crown and Capture the Brain, gold and cyan thought bubbles identify the respective carriers. You also see the marker above your own character.
 
+### Radio queue
+
+The host can open Radio: Browse Tracks in the multiplayer menu. Use Enter to play, Right to queue, and Space to remove the first queued occurrence. Queue numbers show playback order. Everyone can use /radio queue list in chat.
+
 ### macOS In-Game Controls
 On macOS, use **Option (`⌥`) + number** instead of F-keys:
 - `⌥2`: MP Menu (`F2`)

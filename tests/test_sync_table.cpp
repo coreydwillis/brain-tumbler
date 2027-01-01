@@ -53,6 +53,12 @@ int main() {
     host_table.set("hostRadioRepeat", false);
     for (std::size_t i = 0; i < kRadioQueueLimit; ++i) assert(enqueue_radio_track(host_table, 1));
     assert(!enqueue_radio_track(host_table, 2));
+    assert(!remove_radio_queue_position(host_table, 0));
+    assert(!remove_radio_queue_position(host_table, kRadioQueueLimit + 1));
+    assert(remove_radio_queue_position(host_table, 2));
+    assert(radio_queue(host_table).size() == kRadioQueueLimit - 1);
+    assert(enqueue_radio_track(host_table, 2));
+    assert(radio_queue(host_table).back() == 2);
     set_radio_queue(host_table, {});
     host_table.set("hostRadioQueue", std::string(1000, '9'));
     assert(radio_queue(host_table).empty());
