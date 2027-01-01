@@ -66,7 +66,7 @@ const char* const kGame = R"(
     function SetPosition(e, x, y, z) assert(not dead[e]) e.x, e.y, e.z = x, y, z end
     function SetOrientation(e, a, b, c) assert(not dead[e]) e.pitch, e.yaw, e.roll = a, b, c end
     function GetPosition(e) return e.x, e.y, e.z end
-    function SetEntityAlpha() end
+    function SetEntityAlpha(e, alpha) assert(not dead[e]) e.alpha = alpha end
     function SetEntityAuraColor(e, r, g, b, a) e.glow, e.r, e.g, e.b = a > 0, r, g, b end
     function __psycoop_set_ent_visible(e, on) e.on = on end
     function __psycoop_make_visual_only() end
@@ -160,7 +160,7 @@ void run(const std::string& script) {
     for (const char* table : {"fx_live", "fx_moves", "fx_clock", "fx_shock", "fx_endless", "fx_velvet", "fx_pool",
                               "fx_p_cd", "fx_slam", "fx_djump", "fx_exp", "fx_fist", "fx_fist_ticks", "fx_fist_seq",
                               "fx_bubble", "fx_bubble_ticks", "fx_bubble_mode", "fx_bubble_yoff", "fx_beam", "fx_beam_ticks",
-                              "fx_beam_seq", "fx_invis", "fx_aura_ticks", "fx_duster", "fx_duster_ticks"})
+                              "fx_beam_seq", "fx_invis", "fx_invis_actor", "fx_aura_ticks", "fx_duster", "fx_duster_ticks"})
         code += std::string("__psycoop_") + table + " = {}\n";
     code += "__psycoop_fx_ring = 0\n";
     for (const char* list : {"__psycoop_fx_endless['", "__psycoop_fx_velvet['"}) {
@@ -641,7 +641,25 @@ void test_emote_duration_units() {
     )");
 }
 
+void test_invisibility_cleanup() {
+    run(R"(
+        play({p1 = {"anims/dartnew/standstill.jan", 8}}, 0.1)
+        local first = actor_of("p1")
+        assert(first.alpha == 0.25)
+        local replacement = {}
+        __psycoop_sync_actor_fx("p1", replacement, 0, 0, 0, 0, 0, 0, "standstill", 0, 8)
+        assert(first.alpha == 1 and replacement.alpha == 0.25)
+        __psycoop_cleanup_actor_fx("p1")
+        assert(replacement.alpha == 1 and not __psycoop_fx_invis_actor.p1)
+        __psycoop_sync_actor_fx("p1", replacement, 0, 0, 0, 0, 0, 0, "standstill", 0, 8)
+        dead[replacement] = 1
+        __psycoop_cleanup_actor_fx("p1")
+        assert(not __psycoop_fx_invis_actor.p1)
+    )");
+}
+
 int main() {
+    test_invisibility_cleanup();
     test_each_move();
     test_moves_in_a_row();
     test_no_rings_stay();
