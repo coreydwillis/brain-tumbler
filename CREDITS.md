@@ -24,4 +24,4 @@ Brain Tumbler builds on work by these projects and people.
 - **Role:** Early PC modding, debugging, DLL injection, and Lua hooking work for *Psychonauts* (2005), alongside projects like **Crochet** and **PsychoRando (Archipelago)**.
 
 ### 4. Double Fine Productions
-- Original creators of *Psychonauts* (2005). All original game intellectual property, assets, characters, and scripts belong to Double Fine Productions / Xbox Game Studios.
+- Original creators of *Psychonauts* (2005). All original game intellectual property, assets, characters, and scripts belong to Double Fine Productions.

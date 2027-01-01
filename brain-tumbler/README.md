@@ -166,4 +166,4 @@ Brain Tumbler was written with the help of AI coding assistants under the mainta
 
 Licensed under the **MIT License**. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-*Psychonauts* is the property of [Double Fine Productions](https://www.doublefine.com/) / Xbox Game Studios. This is an independent fan project and contains no game files.
+*Psychonauts* is the property of [Double Fine Productions](https://www.doublefine.com/). This is an independent fan project and contains no game files.
