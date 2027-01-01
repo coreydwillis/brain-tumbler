@@ -1231,7 +1231,7 @@ namespace BrainTumblerMultiplayer
                 // The shared host list replaces PSY_TWEAKS below, so this player's own shake travels separately
                 var gameplayCfg = MiniJson.Dict(plCfg, "gameplay");
                 int localShake = gameplayCfg == null ? -1 : MiniJson.Int(gameplayCfg, "camera_shake", -1);
-                if (localShake >= 0 && localShake <= 100) psi.EnvironmentVariables["BT_CAMERA_SHAKE"] = localShake.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (localShake == 0 || localShake == 25 || localShake == 50 || localShake == 75 || localShake == 100) psi.EnvironmentVariables["BT_CAMERA_SHAKE"] = localShake.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (hiDpi) layers.Add("HIGHDPIAWARE");
                 if (xpCompat) layers.Add("WINXPSP3");
             }

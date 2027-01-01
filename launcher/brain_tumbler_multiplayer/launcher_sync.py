@@ -130,7 +130,7 @@ def load_brain_tumbler_settings(
         gfx_lib = find_inherited_linux_graphics_so() if gfx_env else None
         gameplay = data.get("gameplay")
         shake = gameplay.get("camera_shake") if isinstance(gameplay, dict) else None
-        local_shake = shake if isinstance(shake, int) and not isinstance(shake, bool) and 0 <= shake <= 100 else -1
+        local_shake = shake if isinstance(shake, int) and not isinstance(shake, bool) and shake in (0, 25, 50, 75, 100) else -1
         return BrainTumblerSettings(
             found=True,
             source_path=path,

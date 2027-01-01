@@ -1355,7 +1355,7 @@ class CameraShakeSettingsTests(unittest.TestCase):
             self.assertEqual(self._load({"camera_shake": 25}).camera_shake, 25)
 
     def test_invalid_camera_shake_is_ignored(self):
-        self.assertEqual(self._load({"camera_shake": 250}).camera_shake, -1)
+        self.assertEqual(self._load({"camera_shake": 37}).camera_shake, -1)
         self.assertEqual(self._load({"camera_shake": True}).camera_shake, -1)
         self.assertEqual(self._load({}).camera_shake, -1)
 

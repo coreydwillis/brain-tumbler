@@ -1844,7 +1844,7 @@ public enum BrainTumblerBridge {
             sdlControllerConfig: json["sdl_controller_config"] as? String ?? "",
             swapsFaceButtons: ((json["controls"] as? [String: Any])?["controller_swap_abxy"] as? Bool) ?? false,
             cameraShake: {
-                guard let n = (json["gameplay"] as? [String: Any])?["camera_shake"] as? Int, (0...100).contains(n) else { return nil }
+                guard let n = (json["gameplay"] as? [String: Any])?["camera_shake"] as? Int, [0, 25, 50, 75, 100].contains(n) else { return nil }
                 return n
             }()
         )
