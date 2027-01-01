@@ -23,6 +23,7 @@ LAUNCHERS = {
 }
 # Sent for the original game only, with the reason
 ORIGINAL_ONLY = {
+    "PSY_VIDEO_4_3": "the Bink blit hook currently supports native Windows only",
     "PSY_CTRL_HOTPLUG": "the Windows version misses controllers that are plugged in later, and Recomp doesn't",
     "PSY_WAYLAND_FIX_TEXTINPUT": "the Linux version's old SDL turns on the on-screen keyboard, and Recomp has its own SDL",
 }

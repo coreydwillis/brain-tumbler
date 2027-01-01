@@ -71,7 +71,7 @@ namespace BrainTumbler
         FluentSlider slDrawDist, slFov;
         InkLabel lblDrawDist, lblFov;
         FluentCombo cbLod, cbFog, cbAf, cbMsaa, cbSharpness, cbBlur, cbShadowRes;
-        ToggleSwitch tgAlphaToCov, tgTrilinear, tgNoBloom, tgNoMotionBlur;
+        ToggleSwitch tgAlphaToCov, tgTrilinear, tgNoBloom, tgNoMotionBlur, tgPillarboxVideos;
 
         // Camera & Controls
         InfoBar profilesBar;
@@ -838,6 +838,7 @@ namespace BrainTumbler
                 new[] { "Default (1x)", "2x (256 / 128)", "4x (512 / 256)", "8x (1024 / 512)" }, out cbShadowRes);
             y = AddToggleRow(page, y, "Alpha-to-Coverage", "Smooth foliage transparency when MSAA is enabled", out tgAlphaToCov);
             y = AddToggleRow(page, y, "Force Trilinear Filtering", "Eliminate mipmap transition seams", out tgTrilinear);
+            y = AddToggleRow(page, y, "4:3 Videos", "Preserve the original proportions of opening videos and cutscenes in native Windows", out tgPillarboxVideos);
             y = AddToggleRow(page, y, "Disable Bloom / Glow", "Remove soft glow bloom pass for a cleaner image", out tgNoBloom);
             y = AddToggleRow(page, y, "Disable Motion Blur", "Turn off camera and movement motion blur", out tgNoMotionBlur);
 
@@ -1391,6 +1392,7 @@ namespace BrainTumbler
                 ShadowResolution = ShadowResLevels[Math.Max(0, Math.Min(ShadowResLevels.Length - 1, cbShadowRes.SelectedIndex))],
                 AlphaToCoverage = tgAlphaToCov.Checked,
                 TrilinearFiltering = tgTrilinear.Checked,
+                PillarboxVideos = tgPillarboxVideos.Checked,
                 NoBloom = tgNoBloom.Checked,
                 NoMotionBlur = tgNoMotionBlur.Checked,
                 ShowFramerate = tgFramerate.Checked,
@@ -1713,6 +1715,7 @@ namespace BrainTumbler
             cbShadowRes.SelectedIndex = Math.Max(0, Array.IndexOf(ShadowResLevels, eg.ShadowResolution));
             tgAlphaToCov.Checked = eg.AlphaToCoverage;
             tgTrilinear.Checked = eg.TrilinearFiltering;
+            tgPillarboxVideos.Checked = eg.PillarboxVideos;
             tgNoBloom.Checked = eg.NoBloom;
             tgNoMotionBlur.Checked = eg.NoMotionBlur;
             tgFramerate.Checked = eg.ShowFramerate;

@@ -1,5 +1,6 @@
 #include "adapter/win32_smart_camera.h"
 #include "adapter/win32_camera_hints.h"
+#include "adapter/win32_video_blit.h"
 #include "adapter/lua_adapter.h"
 #include "adapter/lua_bridge_script.h"
 #include "adapter/first_person_script.h"
@@ -1693,6 +1694,33 @@ static void test_camera_hint_reads() {
     PSY_CHECK(!psycoop::find_camera_hint_reads(code.data(), code.size()));
 }
 
+static void test_video_blit_call() {
+    constexpr std::uint8_t args[] = {
+        0x8d, 0x45, 0xac, 0x50, 0x8d, 0x4d, 0x9c, 0x51, 0x6a, 0x02, 0x6a, 0xff,
+        0x8b, 0x55, 0xe8, 0x52, 0x8b, 0x8d, 0x68, 0xff, 0xff, 0xff
+    };
+    std::array<std::uint8_t, 128> code{};
+    constexpr std::uint32_t rva = 0x1000;
+    auto put_call = [&](std::size_t start) {
+        std::memcpy(code.data() + start, args, sizeof(args));
+        const auto call = start + sizeof(args);
+        code[call] = 0xe8;
+        const std::uint32_t rel = 0x1163b0u - (rva + static_cast<std::uint32_t>(call) + 5u);
+        std::memcpy(code.data() + call + 1, &rel, sizeof(rel));
+        return call;
+    };
+    PSY_CHECK(!psycoop::find_video_blit_call(nullptr, 0, rva));
+    const auto call = put_call(4);
+    const auto hit = psycoop::find_video_blit_call(code.data(), code.size(), rva);
+    PSY_CHECK(hit && *hit == call);
+    PSY_CHECK(!psycoop::find_video_blit_call(code.data(), call + 4, rva));
+    code[call + 1] ^= 1;
+    PSY_CHECK(!psycoop::find_video_blit_call(code.data(), code.size(), rva));
+    put_call(64);
+    put_call(4);
+    PSY_CHECK(!psycoop::find_video_blit_call(code.data(), code.size(), rva));
+}
+
 int main() {
 
     {
@@ -1714,6 +1742,7 @@ int main() {
         PSY_CHECK(!psycoop::find_win32_smart_camera(image, base, sizeof(image)));
     }
     test_camera_hint_reads();
+    test_video_blit_call();
     test_meat_circus_tweaks();
     test_loadout_restoration();
     test_control_lock();
