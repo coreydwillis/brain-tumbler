@@ -1343,6 +1343,36 @@ void test_frame_poll_and_puppet_cache() {
         assert(bomb.visible == 1)
         __psycoop_set_local_bomb(0)
         assert(not __psycoop_role_markers[-2] and killed == 2)
+        local colors = {}
+        SetEntityAuraColor = function(e, r, g, b, a) colors[e] = {r, g, b, a} end
+        __psycoop_set_local_carrier(4)
+        __psycoop_tick_local_carrier_marker()
+        local carrier = __psycoop_role_markers[-4].ent
+        assert(carrier.visible == 1 and carrier.y == 255 and colors[carrier][2] == 0.82)
+        __psycoop_set_local_carrier(5)
+        __psycoop_tick_local_carrier_marker()
+        assert(__psycoop_role_markers[-4].ent == carrier and colors[carrier][3] == 1)
+        __psycoop_photo_mode = 1
+        __psycoop_tick_local_carrier_marker()
+        assert(carrier.visible == 0)
+        __psycoop_photo_mode = 0
+        IsDead = function() return 1 end
+        __psycoop_tick_local_carrier_marker()
+        assert(not __psycoop_role_markers[-4])
+        IsDead = nil
+        __psycoop_tick_local_carrier_marker()
+        __psycoop_set_local_carrier(0)
+        assert(not __psycoop_role_markers[-4])
+        __psycoop_puppet_seeker[1] = 4
+        __psycoop_tick_role_marker(1, 10, 20, 30)
+        local remote = __psycoop_role_markers[1].ent
+        assert(remote.visible == 1 and colors[remote][2] == 0.82)
+        __psycoop_puppet_seeker[1] = 5
+        __psycoop_tick_role_marker(1, 10, 20, 30)
+        assert(colors[remote][3] == 1)
+        __psycoop_puppet_seeker[1] = 0
+        __psycoop_tick_role_marker(1, 10, 20, 30)
+        assert(remote.visible == 0)
     )lua";
     const bool setup_ok = luaL_dostring(L, setup) == LUA_OK;
     if (!setup_ok) std::cerr << lua_tostring(L, -1) << "\n";

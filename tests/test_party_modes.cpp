@@ -51,6 +51,7 @@ struct Game final : EngineAdapter {
     std::vector<std::string> frozen_calls;
     std::vector<std::string> bomb_calls;
     std::vector<std::string> hunt_seeker_calls;
+    std::vector<std::string> carrier_calls;
     std::vector<std::string> ghosts; // who was sent as out
     std::string elim_rule;
     std::string push_only;
@@ -92,6 +93,7 @@ struct Game final : EngineAdapter {
         if (code.find("__psycoop_set_frozen(") != std::string::npos) frozen_calls.push_back(code);
         if (code.find("__psycoop_set_local_bomb(") != std::string::npos) bomb_calls.push_back(code);
         if (code.find("__psycoop_set_local_hunt_seeker(") != std::string::npos) hunt_seeker_calls.push_back(code);
+        if (code.find("__psycoop_set_local_carrier(") != std::string::npos) carrier_calls.push_back(code);
         if (code.find("_ghost(") != std::string::npos) ghosts.push_back(code);
         if (code.find("__psycoop_elim_rule = ") == 0) elim_rule = code;
         if (code.find("__psycoop_push_only = ") == 0) push_only = code;
@@ -278,6 +280,34 @@ void test_local_hunt_seeker_marker(Lobby& lobby) {
     Game disconnected_game;
     tick_gamemode_effects(disconnected, gm, disconnected_game, fx);
     REQUIRE(!fx.local_hunt_seeker_marker && disconnected_game.hunt_seeker_calls.size() == 1);
+    gm.stop_round(host, nullptr);
+    lobby.spread_out();
+}
+
+void test_local_carrier_marker(Lobby& lobby) {
+    auto& host = lobby.net[0];
+    auto& globals = host.session().global_sync_table();
+    auto& calls = lobby.game[0].carrier_calls;
+    GameModeManager gm;
+    GameModeFxState fx{};
+    gm.start_psychic_crown(host, &lobby.game[0], "", 60.0f, 500);
+    globals.set("crownHolderIdx", 0);
+    calls.clear();
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(fx.local_carrier_marker == 4 && calls.back().find("__psycoop_set_local_carrier(4)") != std::string::npos);
+    globals.set("crownHolderIdx", 1);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(fx.local_carrier_marker == 0 && calls.back().find("__psycoop_set_local_carrier(0)") != std::string::npos);
+    gm.stop_round(host, nullptr);
+    gm.start_capture_brain(host, &lobby.game[0], "", 60.0f);
+    globals.set("brain1Carrier", -1);
+    globals.set("brain2Carrier", 0);
+    tick_gamemode_effects(host, gm, lobby.game[0], fx);
+    REQUIRE(fx.local_carrier_marker == 5 && calls.back().find("__psycoop_set_local_carrier(5)") != std::string::npos);
+    CoopNetworkManager disconnected;
+    Game disconnected_game;
+    tick_gamemode_effects(disconnected, gm, disconnected_game, fx);
+    REQUIRE(fx.local_carrier_marker == 0 && disconnected_game.carrier_calls.size() == 1);
     gm.stop_round(host, nullptr);
     lobby.spread_out();
 }
@@ -2934,6 +2964,7 @@ int main() {
     test_radio_auto_tick(lobby);
     test_roles_and_ties(lobby);
     test_local_hunt_seeker_marker(lobby);
+    test_local_carrier_marker(lobby);
     test_race_course(lobby);
     test_battle_royale(lobby);
     test_knockout_credit(lobby);

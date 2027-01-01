@@ -2079,6 +2079,7 @@ struct GameModeFxState {
     bool local_frozen_marker = false;
     bool local_bomb_marker = false;
     bool local_hunt_seeker_marker = false;
+    int local_carrier_marker = 0;
     bool radio_seen_playing = false;
     std::uint64_t radio_failed_tracks = 0;
     std::int64_t radio_retry_state = 0;
@@ -2315,6 +2316,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.local_hunt_seeker_marker) {
             fx.local_hunt_seeker_marker = false;
             adapter.execute_game_lua("if __psycoop_set_local_hunt_seeker then __psycoop_set_local_hunt_seeker(0) end");
+        }
+        if (fx.local_carrier_marker) {
+            fx.local_carrier_marker = 0;
+            adapter.execute_game_lua("if __psycoop_set_local_carrier then __psycoop_set_local_carrier(0) end");
         }
         if (fx.br_zone_active) {
             fx.br_zone_active = false;
@@ -3041,6 +3046,19 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         adapter.execute_game_lua(local_hunt_seeker ? "if __psycoop_set_local_hunt_seeker then __psycoop_set_local_hunt_seeker(1) end"
                                                  : "if __psycoop_set_local_hunt_seeker then __psycoop_set_local_hunt_seeker(0) end");
         fx.local_hunt_seeker_marker = local_hunt_seeker;
+    }
+
+    const int local_carrier = rs != RoundState::Active ? 0 :
+        mode == GameMode::PsychicCrown && crown_holder == static_cast<std::int64_t>(me_idx) ? 4 :
+        mode == GameMode::CaptureBrain &&
+            (read_sync_int(gst, "brain1Carrier", -1) == static_cast<std::int64_t>(me_idx) ||
+             read_sync_int(gst, "brain2Carrier", -1) == static_cast<std::int64_t>(me_idx)) ? 5 : 0;
+    if (local_carrier != fx.local_carrier_marker || (local_carrier && fx.resync_tick_counter == 0)) {
+        char carrier_buf[128];
+        std::snprintf(carrier_buf, sizeof(carrier_buf),
+                      "if __psycoop_set_local_carrier then __psycoop_set_local_carrier(%d) end", local_carrier);
+        adapter.execute_game_lua(carrier_buf);
+        fx.local_carrier_marker = local_carrier;
     }
 
     // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
@@ -4577,9 +4595,10 @@ R"lua(    -- A colored thought bubble marks the players who matter in these mode
         local frozen = __psycoop_frozen and __psycoop_frozen[id] == 1
         local ghost = (__psycoop_puppet_ghost and __psycoop_puppet_ghost[id]) or 0
         -- HuntSeeker is only assigned when Censor disguises are disabled.
-        local kind = role == 3 and 3 or (role == 2 and 2 or (frozen and role == 0 and 1 or 0))
+        local kind = (role >= 2 and role <= 5) and role or (frozen and role == 0 and 1 or 0)
         if id == -2 and __psycoop_local_bomb then kind = 2 end
         if id == -3 and __psycoop_local_hunt_seeker then kind = 3 end
+        if id == -4 then kind = __psycoop_local_carrier or 0 end
         if ghost ~= 0 or (__psycoop_photo_mode or 0) == 1 then kind = 0 end
         if marker and IsDead and IsDead(marker.ent) == 1 then
             __psycoop_role_markers[id] = nil
@@ -4606,6 +4625,7 @@ R"lua(    -- A colored thought bubble marks the players who matter in these mode
             if SetEntityAuraColor then
                 if kind == 2 then SetEntityAuraColor(marker.ent, 1.0, 0.12, 0.12, 1.0)
                 elseif kind == 3 then SetEntityAuraColor(marker.ent, 1.0, 0.48, 0.12, 1.0)
+                elseif kind == 4 then SetEntityAuraColor(marker.ent, 1.0, 0.82, 0.16, 1.0)
                 else SetEntityAuraColor(marker.ent, 0.20, 0.75, 1.0, 1.0) end
             end
             __psycoop_set_ent_visible(marker.ent, 1)
@@ -4757,6 +4777,23 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         end
     end
 
+    -- Slot -4 identifies the local crown or brain carrier.
+    function __psycoop_set_local_carrier(kind)
+        __psycoop_local_carrier = (kind == 4 or kind == 5) and kind or 0
+        if __psycoop_local_carrier == 0 and __psycoop_clear_role_marker then __psycoop_clear_role_marker(-4) end
+    end
+
+    function __psycoop_tick_local_carrier_marker()
+        local player = Global and Global.player
+        if __psycoop_local_carrier and __psycoop_local_carrier ~= 0 and player and GetPosition
+           and (not IsDead or IsDead(player) ~= 1) and __psycoop_tick_role_marker then
+            local x, y, z = GetPosition(player)
+            if x and y and z then __psycoop_tick_role_marker(-4, x, y, z) end
+        elseif __psycoop_clear_role_marker then
+            __psycoop_clear_role_marker(-4)
+        end
+    end
+
     -- Slot -1 is reserved for the local player's Freeze Tag marker.
     function __psycoop_tick_local_frozen_marker()
         local player = Global and Global.player
@@ -4776,6 +4813,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         if __psycoop_tick_local_frozen_marker then __psycoop_tick_local_frozen_marker() end
         if __psycoop_tick_local_bomb_marker then __psycoop_tick_local_bomb_marker() end
         if __psycoop_tick_local_hunt_seeker_marker then __psycoop_tick_local_hunt_seeker_marker() end
+        if __psycoop_tick_local_carrier_marker then __psycoop_tick_local_carrier_marker() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
         if __psycoop_tick_talk then __psycoop_tick_talk() end
