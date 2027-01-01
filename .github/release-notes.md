@@ -1,28 +1,25 @@
 **Update together when playing multiplayer.** Use the same Brain Tumbler version as the host.
 
-**Multiplayer requires protocol 13.** Version 2.1.11 cannot play with 2.1.10 or older. Server owners should update to [PsyNet 2.9.0](https://github.com/coreydwillis/psynet-server/releases/tag/v2.9.0) alongside the game.
+**Multiplayer uses protocol 13.** This version remains compatible with the PsyNet 2.9.0 server.
 
-## Changes since 2.1.10
+## Changes since 2.1.11
 
-### Launcher and game content
+### Launcher and mods
 
-- Preserve standalone Steam Deck display defaults and improve Xbox prototype folder selection.
-- Add a Windows source-checkout helper to verify the official PC CD 1.04 installer, back up original files and recover from a verified backup.
-- Document the animation and sound inventories of the two Xbox prototypes.
-- Record Museum TV channel IDs and validate texture limits before conversion.
+- Add native Mods pages on Windows, macOS and Linux for viewing and enabling installed packs.
+- Improve Mod Studio editing, local pack management and Windows snapshot isolation.
 
-### Multiplayer and accessibility
+### Multiplayer and controls
 
-- Restore the host's Co-op story for late joiners and reconnects.
-- Improve emote voice choices and animation timing for several characters, including Dogen, Milla and the dancers.
-- Retarget Follow gestures for more character rigs.
-- Show pulsing Hot Potato and frozen-player indicators, and preview the final Battle Royale safe zone.
-- Clear old objective markers before drawing new ones and preserve radio playback observations across unavailable polls.
-- Add the Holiday Dinner achievement toggle and improve macOS Recomp point sprites.
+- Improve character emote voices and animation timing, remote melee animations and invisibility restoration.
+- Show more game mode markers and distances, and improve the host radio queue.
+- Keep successful Web Busters trials on the same map and improve Linux controller prompts.
+- Add Camera Shake Intensity to the launchers.
+- On native Windows, suppress pending camera hints when SmartCamera is off. The reported movement and panning conflict still needs an in-game check.
 
 ## Verification
 
-Automated checks cover the changes. Live multiplayer appearance, emote timing, physical Steam Deck behavior, Museum playback and PC disc patch installation still need in-game or hardware verification. The PC disc helper requires a source checkout and a user-supplied official installer.
+Automated platform checks cover the changes. Live camera behavior, multiplayer appearance and emote timing still need play-testing. Issue #564 remains open for feedback.
 
 ## Install
 
@@ -34,7 +31,7 @@ Automated checks cover the changes. Live multiplayer appearance, emote timing, p
 | Ubuntu, Debian, Mint | `Brain_Tumbler_..._Linux_amd64.deb` |
 | Arch | `brain-tumbler-...-x86_64.pkg.tar.zst` |
 
-On Flatpak systems, use the Linux page instead of the `.flatpak` file here. The file only gets updates once a version is official. The page can take a few minutes to show a new version.
+On Flatpak systems, use the Linux page instead of the `.flatpak` file here. The file only gets updates once a version is official.
 
 The Windows files aren't signed yet, so your browser or Windows may warn about them. [What to do about it](https://coreydwillis.github.io/brain-tumbler/docs/troubleshooting.html#your-browser-or-windows-warns-about-the-download).
 

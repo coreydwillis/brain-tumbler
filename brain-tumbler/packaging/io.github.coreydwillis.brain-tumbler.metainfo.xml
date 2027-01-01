@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.12" date="2027-01-01">
+      <description>
+        <p>Adds native launcher pages for installed mods and improves Mod Studio, multiplayer markers, radio queues and character emotes. Includes a Windows camera hint mitigation for testing.</p>
+      </description>
+    </release>
     <release version="2.1.11" date="2026-12-30">
       <description>
         <p>Improves multiplayer effects, character emotes, Museum tools, Steam Deck defaults and original PC disc patch recovery. Experimental content still needs in-game verification.</p>
