@@ -125,6 +125,16 @@ cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 
 dmg="out/Brain_Tumbler_${version}_macOS.dmg"
-hdiutil create -volname "Brain Tumbler" -srcfolder "$stage" -ov -format UDZO "$dmg"
+# macOS runners sometimes leave the disk image service busy after another build.
+attempt=1
+while ! hdiutil create -volname "Brain Tumbler" -srcfolder "$stage" -ov -format UDZO "$dmg"; do
+    if [ "$attempt" -ge 5 ]; then
+        echo "Could not create the macOS disk image after $attempt attempts." >&2
+        exit 1
+    fi
+    echo "Disk image creation failed, retrying ($attempt/5)." >&2
+    sleep $((attempt * 10))
+    attempt=$((attempt + 1))
+done
 rm -rf "$stage"
 ls -lh out/*.dmg
