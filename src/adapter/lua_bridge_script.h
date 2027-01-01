@@ -2078,6 +2078,7 @@ struct GameModeFxState {
     std::uint32_t frozen_mask = 0;
     bool local_frozen_marker = false;
     bool local_bomb_marker = false;
+    bool local_hunt_seeker_marker = false;
     bool radio_seen_playing = false;
     std::uint64_t radio_failed_tracks = 0;
     std::int64_t radio_retry_state = 0;
@@ -2310,6 +2311,10 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         if (fx.local_bomb_marker) {
             fx.local_bomb_marker = false;
             adapter.execute_game_lua("if __psycoop_set_local_bomb then __psycoop_set_local_bomb(0) end");
+        }
+        if (fx.local_hunt_seeker_marker) {
+            fx.local_hunt_seeker_marker = false;
+            adapter.execute_game_lua("if __psycoop_set_local_hunt_seeker then __psycoop_set_local_hunt_seeker(0) end");
         }
         if (fx.br_zone_active) {
             fx.br_zone_active = false;
@@ -3029,6 +3034,13 @@ inline void tick_gamemode_effects(CoopNetworkManager& net,
         adapter.execute_game_lua(local_bomb ? "if __psycoop_set_local_bomb then __psycoop_set_local_bomb(1) end"
                                             : "if __psycoop_set_local_bomb then __psycoop_set_local_bomb(0) end");
         fx.local_bomb_marker = local_bomb;
+    }
+    const bool local_hunt_seeker = mode == GameMode::HideAndSeek &&
+        (rs == RoundState::Hiding || rs == RoundState::Active) && me_seeker && !read_sync_bool(gst, "seekerCensors");
+    if (local_hunt_seeker != fx.local_hunt_seeker_marker || (local_hunt_seeker && fx.resync_tick_counter == 0)) {
+        adapter.execute_game_lua(local_hunt_seeker ? "if __psycoop_set_local_hunt_seeker then __psycoop_set_local_hunt_seeker(1) end"
+                                                 : "if __psycoop_set_local_hunt_seeker then __psycoop_set_local_hunt_seeker(0) end");
+        fx.local_hunt_seeker_marker = local_hunt_seeker;
     }
 
     // Freeze Tag uses isCaught for frozen runners. Keep this separate from the
@@ -4567,6 +4579,7 @@ R"lua(    -- A colored thought bubble marks the players who matter in these mode
         -- HuntSeeker is only assigned when Censor disguises are disabled.
         local kind = role == 3 and 3 or (role == 2 and 2 or (frozen and role == 0 and 1 or 0))
         if id == -2 and __psycoop_local_bomb then kind = 2 end
+        if id == -3 and __psycoop_local_hunt_seeker then kind = 3 end
         if ghost ~= 0 or (__psycoop_photo_mode or 0) == 1 then kind = 0 end
         if marker and IsDead and IsDead(marker.ent) == 1 then
             __psycoop_role_markers[id] = nil
@@ -4727,6 +4740,23 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         end
     end
 
+    -- Slot -3 identifies the local seeker when Censor disguises are off.
+    function __psycoop_set_local_hunt_seeker(active)
+        __psycoop_local_hunt_seeker = active == 1
+        if not __psycoop_local_hunt_seeker and __psycoop_clear_role_marker then __psycoop_clear_role_marker(-3) end
+    end
+
+    function __psycoop_tick_local_hunt_seeker_marker()
+        local player = Global and Global.player
+        if __psycoop_local_hunt_seeker and player and GetPosition and (not IsDead or IsDead(player) ~= 1)
+           and __psycoop_tick_role_marker then
+            local x, y, z = GetPosition(player)
+            if x and y and z then __psycoop_tick_role_marker(-3, x, y, z) end
+        elseif __psycoop_clear_role_marker then
+            __psycoop_clear_role_marker(-3)
+        end
+    end
+
     -- Slot -1 is reserved for the local player's Freeze Tag marker.
     function __psycoop_tick_local_frozen_marker()
         local player = Global and Global.player
@@ -4745,6 +4775,7 @@ constexpr const char* kSharedLuaHelperChunk1a = R"lua(
         if __psycoop_tick_ring then __psycoop_tick_ring() end
         if __psycoop_tick_local_frozen_marker then __psycoop_tick_local_frozen_marker() end
         if __psycoop_tick_local_bomb_marker then __psycoop_tick_local_bomb_marker() end
+        if __psycoop_tick_local_hunt_seeker_marker then __psycoop_tick_local_hunt_seeker_marker() end
         if __psycoop_tick_exits then __psycoop_tick_exits() end
         if __psycoop_tick_ghost then __psycoop_tick_ghost() end
         if __psycoop_tick_talk then __psycoop_tick_talk() end

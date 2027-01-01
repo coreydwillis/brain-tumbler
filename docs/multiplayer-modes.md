@@ -61,7 +61,7 @@ In **Advanced**, **Save Slot** sets the same thing. **Latest** goes on with the 
 - When the Seeker Start Map differs from the Arena Map, Seekers hold in the Seeker Start Map while Hiders scatter in the Arena, and Seekers automatically warp into the Arena the moment the hiding countdown ends.
 - The **Psychic Radar** at the left edge automatically hides opposing teams during active Hide & Seek so Seekers can't see Hiders.
 - Seekers earn **+100 pts** per tag (plus **DOUBLE TAG!** / **UNSTOPPABLE!** streak banners and **+150** win bonus); surviving Hiders earn **+250 pts**. Everyone hears it when only one Hider is left.
-- **Seekers:** when Censor models are off, seekers have a red aura, an orange world marker and a [SEEKER] nameplate during the round.
+- **Seekers:** when Censor models are off, seekers have a red aura, an orange world marker (including on the local player) and a [SEEKER] nameplate during the round.
 - **Censors:** turn on **Seekers Look Like Censors** (`hide_censors`) and everyone who seeks turns into a Censor until the round ends. With caught Hiders joining the Seekers and a 5-second countdown, it's a growing swarm with hardly any hiding.
 
 ### 3. Figment Hunt (`figment_hunt`)
