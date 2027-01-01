@@ -2190,9 +2190,12 @@ void test_web_busters(Lobby& lobby) {
 
     const auto finish_and_restart = [&] {
         const auto round = lobby.global("roundNumber");
-        for (int i = 0; i < 90 && gm.round_state(host) == RoundState::Active; ++i) tick(1.0f);
+        // Advance the countdown and round clocks without polling sockets on each simulated second.
+        for (int i = 0; i < 3 && lobby.flag_of("raceHold"); ++i) gm.tick(host, 20.0f, &lobby.game[0]);
+        REQUIRE(!lobby.flag_of("raceHold"));
+        gm.tick(host, 61.0f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Ended);
-        for (int i = 0; i < 12 && gm.round_state(host) == RoundState::Ended; ++i) tick(1.0f);
+        gm.tick(host, 11.0f, &lobby.game[0]);
         REQUIRE(gm.round_state(host) == RoundState::Active && lobby.global("roundNumber") == round + 1);
     };
 
