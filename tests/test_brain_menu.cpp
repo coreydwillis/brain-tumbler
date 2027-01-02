@@ -1181,22 +1181,26 @@ void test_save_slots() {
         PSY_CHECK(CoopSaveStore::remove(dir, "slot1"));
     }
     {
-        const auto write_raw = [&](const char* kind) {
+        const auto write_raw = [&](const char* count, const char* kind) {
             const auto path = CoopSaveStore::slot_path(dir, "slot1");
             std::filesystem::create_directories(dir);
             std::ofstream out(path, std::ios::binary | std::ios::trunc);
-            out << "BRAINTUMBLERSAVE1\nslot=slot1\nlast_level=CAKC\ncollected_count=0\nevent_count=1\n"
+            out << "BRAINTUMBLERSAVE1\nslot=slot1\nlast_level=CAKC\ncollected_count=0\nevent_count=" << count << "\n"
                 << "E|" << kind << "|CAKC|door|1|1\n";
         };
         CoopSaveData restored;
-        write_raw("0");
-        PSY_CHECK(CoopSaveStore::load(dir, "slot1", restored) && restored.world_events.size() == 1);
+        write_raw("1", "1");
+        PSY_CHECK(CoopSaveStore::load(dir, "slot1", restored) && restored.world_events.size() == 1
+                  && restored.world_events[0].kind == WorldEventKind::SavedVar);
         PSY_CHECK(CoopSaveStore::remove(dir, "slot1"));
-        for (const char* bad_kind : {"abc", "-1", "1x", ""}) {
-            write_raw(bad_kind);
+        for (const char* bad_kind : {"0", "abc", "-1", "1x", ""}) {
+            write_raw("1", bad_kind);
             PSY_CHECK(!CoopSaveStore::load(dir, "slot1", restored));
             PSY_CHECK(CoopSaveStore::remove(dir, "slot1"));
         }
+        write_raw("0", "abc");
+        PSY_CHECK(!CoopSaveStore::load(dir, "slot1", restored));
+        PSY_CHECK(CoopSaveStore::remove(dir, "slot1"));
     }
     const auto save = [&](const char* slot, const char* level, int rank, std::int64_t at) {
         CoopSaveData data;
