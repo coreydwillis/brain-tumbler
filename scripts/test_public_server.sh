@@ -23,7 +23,7 @@ gcc -m32 -no-pie -rdynamic -o "$game/Psychonauts" tests/menu_game.c -L"$game" -l
 play() { # name door keys frames
     local home=$HOME/Games/PsyNetTest/$1
     mkdir -p "$home"
-    timeout 120 flatpak run --user --env=DOOR="$2" --env=KEYS="$3" --env=FRAMES="$4" --env=HOME="$home" --env=XDG_CONFIG_HOME="$home/.config" --env=BRAIN_TUMBLER_LIST_TEST_BUILD=1 \
+    timeout 120 flatpak run --user --env=DOOR="$2" --env=KEYS="$3" --env=FRAMES="$4" --env=HOME="$home" --env=BRAIN_TUMBLER_LIST_TEST_BUILD=1 \
         --command=brain-tumbler-multiplayer "$app" --game-dir "$game" > "$out/$1.txt" 2>&1 || echo "$1 stopped with an error"
     cat "$home/.local/share/brain-tumbler-multiplayer/game-standby.log" >> "$out/$1.txt" || true
 }
@@ -31,8 +31,9 @@ play() { # name door keys frames
 version=$(flatpak info --user "$app" | sed -n 's/^ *Version: *//p')
 # Pick an ephemeral room code ourselves because diagnostic logs redact room codes.
 # Pre-seeding in-game-menu.ini works on released Flatpaks too without changing redaction.
+# Flatpak always sets XDG_CONFIG_HOME to the app's sandbox config dir under the real $HOME.
 code=TEST-$(python3 -c 'import secrets; c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; print("2"+"".join(secrets.choice(c) for _ in range(7)))')
-host_config=$HOME/Games/PsyNetTest/host/.config/brain-tumbler-multiplayer
+host_config=$HOME/.var/app/$app/config/brain-tumbler-multiplayer
 mkdir -p "$host_config"
 cat > "$host_config/in-game-menu.ini" <<EOF
 play_online = 1
@@ -40,6 +41,7 @@ public_listing = 1
 online_chosen = 1
 room_code = $code
 EOF
+trap 'rm -f "$host_config/in-game-menu.ini"' EXIT
 
 # Enter on Play Co-op. From 2.0.3 it lists the save slots, so a second Enter picks the first one.
 host_keys=120:13,150:13
