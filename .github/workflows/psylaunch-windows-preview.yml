@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       psylaunch_ref:
-        description: "Psylaunch commit SHA or ref to build against"
+        description: "Optional Psylaunch commit SHA or ref override (defaults to psylaunch.lock.json)"
         required: false
-        default: "7fe5b909af762019f5a859e295e1b9380c0105d6"
+        default: ""
 
 permissions:
   contents: read
@@ -27,11 +27,29 @@ jobs:
         with:
           path: brain-tumbler
 
+      - name: Resolve Psylaunch ref from lockfile
+        id: lock
+        shell: pwsh
+        env:
+          OVERRIDE_REF: ${{ github.event.inputs.psylaunch_ref || '' }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:OVERRIDE_REF)) {
+            $ref = $env:OVERRIDE_REF.Trim()
+          } else {
+            $lockPath = "brain-tumbler/launcher/psylaunch/psylaunch.lock.json"
+            $lock = Get-Content $lockPath -Raw | ConvertFrom-Json
+            $ref = [string]$lock.commit
+          }
+          if ([string]::IsNullOrWhiteSpace($ref)) {
+            throw "Could not resolve Psylaunch ref from psylaunch.lock.json or input override."
+          }
+          "ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding UTF8
+
       - name: Checkout Psylaunch (pinned)
         uses: actions/checkout@v4
         with:
           repository: coreydwillis/Psylaunch
-          ref: ${{ github.event.inputs.psylaunch_ref || '7fe5b909af762019f5a859e295e1b9380c0105d6' }}
+          ref: ${{ steps.lock.outputs.ref }}
           path: psylaunch
 
       - name: Setup Python

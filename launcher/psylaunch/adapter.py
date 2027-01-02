@@ -228,7 +228,7 @@ def handle_list_local_rooms(req: dict) -> dict:
     return _ok({"rooms": []})
 
 
-def handle_prepare_launch(req: dict) -> dict:
+def handle_build_launch_plan(req: dict) -> dict:
     game_dir = req.get("gameDir")
     if not game_dir:
         return _err("missing_game_dir", "Select a game folder before launching.")
@@ -238,52 +238,54 @@ def handle_prepare_launch(req: dict) -> dict:
         "args": [],
         "cwd": str(Path(game_dir)),
         "env": {},
+        "preflightWarnings": [],
     })
-
-
-def handle_diagnose(req: dict) -> dict:
-    return _ok({"lines": ["Brain Tumbler Psylaunch Windows Preview adapter ok."]})
 
 
 HANDLERS = {
     "detect_game": handle_detect_game,
     "verify_edition": handle_verify_edition,
-    "prepare_install": handle_prepare_install,
     "read_settings": handle_read_settings,
     "on_setting_changed": handle_on_setting_changed,
     "run_action": handle_run_action,
     "list_prompt_packs": handle_list_prompt_packs,
     "list_local_rooms": handle_list_local_rooms,
-    "prepare_launch": handle_prepare_launch,
-    "diagnose": handle_diagnose,
+    "build_launch_plan": handle_build_launch_plan,
 }
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Brain Tumbler Psylaunch preview adapter")
-    parser.add_argument("--protocol-version", action="store_true")
-    args = parser.parse_args()
-    if args.protocol_version:
-        print(PROTOCOL_VERSION)
+    parser.add_argument("--json", dest="hook", required=True, help="Protocol hook name")
+    args = parser.parse_args(argv)
+
+    try:
+        if hasattr(sys.stdin, "buffer"):
+            raw = sys.stdin.buffer.read().decode("utf-8-sig")
+        else:
+            raw = sys.stdin.read().lstrip("\ufeff")
+        req = json.loads(raw) if raw.strip() else {}
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        _emit(_err("invalid_json", f"Could not parse request JSON: {exc}", recoverable=False))
         return 0
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            req = json.loads(line)
-        except json.JSONDecodeError as exc:
-            _emit(_err("invalid_json", str(exc)))
-            continue
-        cmd = str(req.get("command") or "")
-        if cmd == "prepare_install":
-            handle_prepare_install(req)
-            continue
-        handler = HANDLERS.get(cmd)
-        if not handler:
-            _emit(_err("unknown_command", f"Unknown command: {cmd}"))
-            continue
-        _emit(handler(req))
+
+    if req.get("protocolVersion") != PROTOCOL_VERSION:
+        _emit(_err("unsupported_protocol", "Unsupported protocolVersion.", recoverable=False))
+        return 0
+    if req.get("hook") != args.hook:
+        _emit(_err("hook_mismatch", "CLI hook does not match request payload hook.", recoverable=False))
+        return 0
+
+    if args.hook == "prepare_install":
+        handle_prepare_install(req)
+        return 0
+
+    handler = HANDLERS.get(args.hook)
+    if handler is None:
+        _emit(_err("unknown_hook", f"Unknown hook: {args.hook}", recoverable=False))
+        return 0
+
+    _emit(handler(req))
     return 0
 
 
