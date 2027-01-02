@@ -2,8 +2,9 @@
 import os
 from pathlib import Path
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
+from ..core import mod_pack
 from ..core.mods import installed_packs, remove_pack, set_enabled
 
 
@@ -19,7 +20,8 @@ class ModsPage(Adw.PreferencesPage):
         self.notify = notify
         actions = Adw.PreferencesGroup(title="Mod Packs", description="Changes apply the next time the game loads mods.")
         self.add(actions)
-        for title, callback in (("Open Mods Folder", lambda: open_folder(mods_folder())), ("Refresh", self.refresh)):
+        for title, callback in (("Import Mod Pack", self.choose_pack),
+                                ("Open Mods Folder", lambda: open_folder(mods_folder())), ("Refresh", self.refresh)):
             row = Adw.ActionRow(title=title, activatable=True)
             row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
             row.connect("activated", lambda _row, fn=callback: self.perform(fn))
@@ -41,7 +43,7 @@ class ModsPage(Adw.PreferencesPage):
         self.rows.clear()
         packs = installed_packs(mods_folder())
         if not packs:
-            row = Adw.ActionRow(title="No installed packs", subtitle="Install a pack in Mod Studio, then refresh.")
+            row = Adw.ActionRow(title="No installed packs", subtitle="Import a ZIP mod pack to get started.")
             self.packs.add(row)
             self.rows.append(row)
         for pack in packs:
@@ -63,11 +65,45 @@ class ModsPage(Adw.PreferencesPage):
                     GLib.idle_add(self.refresh)
 
             row.connect("notify::active", changed)
+            update = Gtk.Button(label="Update", valign=Gtk.Align.CENTER)
+            update.connect("clicked", lambda _button, pack=pack: self.choose_pack(pack))
+            row.add_suffix(update)
             remove = Gtk.Button(label="Remove", valign=Gtk.Align.CENTER)
             remove.connect("clicked", lambda _button, pack=pack: self.confirm_remove(pack))
             row.add_suffix(remove)
             self.packs.add(row)
             self.rows.append(row)
+
+    def choose_pack(self, pack=None):
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        zip_filter = Gtk.FileFilter(name="Mod packs (.zip)")
+        zip_filter.add_suffix("zip")
+        filters.append(zip_filter)
+
+        def opened(dialog, result):
+            try:
+                file = dialog.open_finish(result)
+            except GLib.Error:
+                return
+            if not file.get_path():
+                return
+
+            def install():
+                root = mods_folder()
+                if pack is None:
+                    manifest = mod_pack.install(Path(file.get_path()), root)
+                    self.notify("Installed " + manifest["name"])
+                else:
+                    backups = root.with_name(root.name + "-backups")
+                    manifest, saved = mod_pack.update_pack(
+                        Path(file.get_path()), root, backups, expected_id=pack.id)
+                    self.notify("Updated " + manifest["name"] + ". Backup: " + str(saved))
+                self.refresh()
+
+            self.perform(install)
+
+        title = "Update " + pack.name if pack else "Import Mod Pack"
+        Gtk.FileDialog(title=title, filters=filters).open(self.get_root(), None, opened)
 
     def confirm_remove(self, pack):
         dialog = Adw.AlertDialog(heading="Remove " + pack.name + "?",
