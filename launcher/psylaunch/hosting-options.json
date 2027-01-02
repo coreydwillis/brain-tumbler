@@ -1,0 +1,3167 @@
+{
+  "schemaVersion": 1,
+  "exportFormat": "brain-tumbler-hosting",
+  "exportVersion": 1,
+  "sessionFields": {
+    "showRoomName": true,
+    "showVisibility": true,
+    "showRoomCode": true,
+    "showPassword": true,
+    "showPort": true,
+    "showSaveSlot": false,
+    "defaultPort": 27777
+  },
+  "groups": [
+    {
+      "id": "campgrounds_day",
+      "titleKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "campgrounds_night_asylum",
+      "titleKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "mental_worlds_i",
+      "titleKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "mental_worlds_ii",
+      "titleKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "black_velvetopia",
+      "titleKey": "hosting.group.black_velvetopia"
+    },
+    {
+      "id": "this_mode",
+      "titleKey": "hosting.group.this_mode",
+      "useModeTitle": true
+    },
+    {
+      "id": "players",
+      "titleKey": "hosting.group.players"
+    },
+    {
+      "id": "enemies",
+      "titleKey": "hosting.group.enemies"
+    },
+    {
+      "id": "speed_and_size",
+      "titleKey": "hosting.group.speed_and_size"
+    },
+    {
+      "id": "cheats_and_fixes",
+      "titleKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "id": "host",
+      "titleKey": "hosting.group.host"
+    }
+  ],
+  "modes": [
+    {
+      "id": "freeroam",
+      "nameKey": "hosting.mode.freeroam.name",
+      "helpKey": "hosting.mode.freeroam.help",
+      "picksWorld": true
+    },
+    {
+      "id": "coop",
+      "nameKey": "hosting.mode.coop.name",
+      "helpKey": "hosting.mode.coop.help",
+      "picksWorld": true,
+      "worldVisibleWhen": {
+        "rule": "free_roam_override",
+        "equals": true
+      }
+    },
+    {
+      "id": "hide_and_seek",
+      "nameKey": "hosting.mode.hide_and_seek.name",
+      "helpKey": "hosting.mode.hide_and_seek.help",
+      "picksWorld": true
+    },
+    {
+      "id": "figment_hunt",
+      "nameKey": "hosting.mode.figment_hunt.name",
+      "helpKey": "hosting.mode.figment_hunt.help",
+      "picksWorld": true
+    },
+    {
+      "id": "king_of_the_mind",
+      "nameKey": "hosting.mode.king_of_the_mind.name",
+      "helpKey": "hosting.mode.king_of_the_mind.help",
+      "picksWorld": true
+    },
+    {
+      "id": "mental_race",
+      "nameKey": "hosting.mode.mental_race.name",
+      "helpKey": "hosting.mode.mental_race.help",
+      "picksWorld": true
+    },
+    {
+      "id": "boss_rush",
+      "nameKey": "hosting.mode.boss_rush.name",
+      "helpKey": "hosting.mode.boss_rush.help",
+      "picksWorld": false
+    },
+    {
+      "id": "keep_away",
+      "nameKey": "hosting.mode.keep_away.name",
+      "helpKey": "hosting.mode.keep_away.help",
+      "picksWorld": true
+    },
+    {
+      "id": "floor_is_lava",
+      "nameKey": "hosting.mode.floor_is_lava.name",
+      "helpKey": "hosting.mode.floor_is_lava.help",
+      "picksWorld": true
+    },
+    {
+      "id": "freeze_tag",
+      "nameKey": "hosting.mode.freeze_tag.name",
+      "helpKey": "hosting.mode.freeze_tag.help",
+      "picksWorld": true
+    },
+    {
+      "id": "hot_potato",
+      "nameKey": "hosting.mode.hot_potato.name",
+      "helpKey": "hosting.mode.hot_potato.help",
+      "picksWorld": true
+    },
+    {
+      "id": "battle_royale",
+      "nameKey": "hosting.mode.battle_royale.name",
+      "helpKey": "hosting.mode.battle_royale.help",
+      "picksWorld": true
+    },
+    {
+      "id": "capture_brain",
+      "nameKey": "hosting.mode.capture_brain.name",
+      "helpKey": "hosting.mode.capture_brain.help",
+      "picksWorld": true
+    },
+    {
+      "id": "scavenger_hunt",
+      "nameKey": "hosting.mode.scavenger_hunt.name",
+      "helpKey": "hosting.mode.scavenger_hunt.help",
+      "picksWorld": true
+    },
+    {
+      "id": "web_busters",
+      "nameKey": "hosting.mode.web_busters.name",
+      "helpKey": "hosting.mode.web_busters.help",
+      "picksWorld": true
+    }
+  ],
+  "worlds": [
+    {
+      "id": "CAMA",
+      "nameKey": "hosting.world.cama.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CAGP",
+      "nameKey": "hosting.world.cagp.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CAKC",
+      "nameKey": "hosting.world.cakc.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CABH",
+      "nameKey": "hosting.world.cabh.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CARE",
+      "nameKey": "hosting.world.care.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CALI",
+      "nameKey": "hosting.world.cali.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CABU",
+      "nameKey": "hosting.world.cabu.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CAJA",
+      "nameKey": "hosting.world.caja.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CASA",
+      "nameKey": "hosting.world.casa.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "LLLL",
+      "nameKey": "hosting.world.llll.name",
+      "groupKey": "hosting.group.campgrounds_day"
+    },
+    {
+      "id": "CAMA_NIGHT",
+      "nameKey": "hosting.world.cama_night.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "CAGP_NIGHT",
+      "nameKey": "hosting.world.cagp_night.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "CAKC_NIGHT",
+      "nameKey": "hosting.world.cakc_night.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "CABH_NIGHT",
+      "nameKey": "hosting.world.cabh_night.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "CARE_NIGHT",
+      "nameKey": "hosting.world.care_night.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "CALI_NIGHT",
+      "nameKey": "hosting.world.cali_night.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "ASGR",
+      "nameKey": "hosting.world.asgr.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "ASCO",
+      "nameKey": "hosting.world.asco.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "ASUP",
+      "nameKey": "hosting.world.asup.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "ASLB",
+      "nameKey": "hosting.world.aslb.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "ASRU",
+      "nameKey": "hosting.world.asru.name",
+      "groupKey": "hosting.group.campgrounds_night_asylum"
+    },
+    {
+      "id": "BBA1",
+      "nameKey": "hosting.world.bba1.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "BBA2",
+      "nameKey": "hosting.world.bba2.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "BBLT",
+      "nameKey": "hosting.world.bblt.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "SACU",
+      "nameKey": "hosting.world.sacu.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "NIMP",
+      "nameKey": "hosting.world.nimp.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "NIBA",
+      "nameKey": "hosting.world.niba.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "MIFL",
+      "nameKey": "hosting.world.mifl.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "MIMM",
+      "nameKey": "hosting.world.mimm.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "MILL",
+      "nameKey": "hosting.world.mill.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "LOMA",
+      "nameKey": "hosting.world.loma.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "LOCB",
+      "nameKey": "hosting.world.locb.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "MMI1",
+      "nameKey": "hosting.world.mmi1.name",
+      "groupKey": "hosting.group.mental_worlds_i"
+    },
+    {
+      "id": "MMI2",
+      "nameKey": "hosting.world.mmi2.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "MMDM",
+      "nameKey": "hosting.world.mmdm.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "THMS",
+      "nameKey": "hosting.world.thms.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "THCW",
+      "nameKey": "hosting.world.thcw.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "THFB",
+      "nameKey": "hosting.world.thfb.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "WWMA",
+      "nameKey": "hosting.world.wwma.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "MCTC",
+      "nameKey": "hosting.world.mctc.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "MCBB",
+      "nameKey": "hosting.world.mcbb.name",
+      "groupKey": "hosting.group.mental_worlds_ii"
+    },
+    {
+      "id": "BVES",
+      "nameKey": "hosting.world.bves.name",
+      "groupKey": "hosting.group.black_velvetopia"
+    },
+    {
+      "id": "BVRB",
+      "nameKey": "hosting.world.bvrb.name",
+      "groupKey": "hosting.group.black_velvetopia"
+    },
+    {
+      "id": "BVMA",
+      "nameKey": "hosting.world.bvma.name",
+      "groupKey": "hosting.group.black_velvetopia"
+    },
+    {
+      "id": "BVWT",
+      "nameKey": "hosting.world.bvwt.name",
+      "groupKey": "hosting.group.black_velvetopia"
+    },
+    {
+      "id": "BVWE",
+      "nameKey": "hosting.world.bvwe.name",
+      "groupKey": "hosting.group.black_velvetopia"
+    },
+    {
+      "id": "BVWD",
+      "nameKey": "hosting.world.bvwd.name",
+      "groupKey": "hosting.group.black_velvetopia"
+    },
+    {
+      "id": "BVWC",
+      "nameKey": "hosting.world.bvwc.name",
+      "groupKey": "hosting.group.black_velvetopia"
+    }
+  ],
+  "rules": [
+    {
+      "key": "coop_save_slot",
+      "labelKey": "hosting.rule.coop_save_slot.label",
+      "helpKey": "hosting.rule.coop_save_slot.help",
+      "type": "choice",
+      "default": "",
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "coop"
+      ],
+      "choices": [
+        {
+          "value": "",
+          "labelKey": "hosting.rule.coop_save_slot.choice_0"
+        },
+        {
+          "value": "slot1",
+          "labelKey": "hosting.rule.coop_save_slot.choice_1"
+        },
+        {
+          "value": "slot2",
+          "labelKey": "hosting.rule.coop_save_slot.choice_2"
+        },
+        {
+          "value": "slot3",
+          "labelKey": "hosting.rule.coop_save_slot.choice_3"
+        },
+        {
+          "value": "none",
+          "labelKey": "hosting.rule.coop_save_slot.choice_4"
+        }
+      ]
+    },
+    {
+      "key": "unlock_all_powers",
+      "labelKey": "hosting.rule.unlock_all_powers.label",
+      "helpKey": "hosting.rule.unlock_all_powers.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "coop"
+      ]
+    },
+    {
+      "key": "unlock_all_items",
+      "labelKey": "hosting.rule.unlock_all_items.label",
+      "helpKey": "hosting.rule.unlock_all_items.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "coop"
+      ]
+    },
+    {
+      "key": "free_roam_override",
+      "labelKey": "hosting.rule.free_roam_override.label",
+      "helpKey": "hosting.rule.free_roam_override.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "coop"
+      ]
+    },
+    {
+      "key": "show_story_intro",
+      "labelKey": "hosting.rule.show_story_intro.label",
+      "helpKey": "hosting.rule.show_story_intro.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "coop"
+      ]
+    },
+    {
+      "key": "wait_for_players",
+      "labelKey": "hosting.rule.wait_for_players.label",
+      "helpKey": "hosting.rule.wait_for_players.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "coop"
+      ]
+    },
+    {
+      "key": "round_time_sec",
+      "labelKey": "hosting.rule.round_time_sec.label",
+      "helpKey": "hosting.rule.round_time_sec.help",
+      "type": "choice",
+      "default": 180,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek",
+        "figment_hunt",
+        "king_of_the_mind",
+        "mental_race",
+        "keep_away",
+        "floor_is_lava",
+        "freeze_tag",
+        "battle_royale",
+        "capture_brain",
+        "web_busters"
+      ],
+      "choices": [
+        {
+          "value": 60,
+          "labelKey": "hosting.rule.round_time_sec.choice_0"
+        },
+        {
+          "value": 90,
+          "labelKey": "hosting.rule.round_time_sec.choice_1"
+        },
+        {
+          "value": 120,
+          "labelKey": "hosting.rule.round_time_sec.choice_2"
+        },
+        {
+          "value": 180,
+          "labelKey": "hosting.rule.round_time_sec.choice_3"
+        },
+        {
+          "value": 240,
+          "labelKey": "hosting.rule.round_time_sec.choice_4"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.round_time_sec.choice_5"
+        }
+      ]
+    },
+    {
+      "key": "auto_start_players",
+      "labelKey": "hosting.rule.auto_start_players.label",
+      "helpKey": "hosting.rule.auto_start_players.help",
+      "type": "choice",
+      "default": 0,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek",
+        "figment_hunt",
+        "king_of_the_mind",
+        "mental_race",
+        "keep_away",
+        "floor_is_lava",
+        "freeze_tag",
+        "battle_royale",
+        "capture_brain",
+        "web_busters",
+        "hot_potato",
+        "scavenger_hunt"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.auto_start_players.choice_0"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.auto_start_players.choice_1"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.auto_start_players.choice_2"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.auto_start_players.choice_3"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.auto_start_players.choice_4"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.auto_start_players.choice_5"
+        },
+        {
+          "value": 12,
+          "labelKey": "hosting.rule.auto_start_players.choice_6"
+        },
+        {
+          "value": 16,
+          "labelKey": "hosting.rule.auto_start_players.choice_7"
+        }
+      ]
+    },
+    {
+      "key": "round_break_sec",
+      "labelKey": "hosting.rule.round_break_sec.label",
+      "helpKey": "hosting.rule.round_break_sec.help",
+      "type": "choice",
+      "default": 30,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek",
+        "figment_hunt",
+        "king_of_the_mind",
+        "mental_race",
+        "keep_away",
+        "floor_is_lava",
+        "freeze_tag",
+        "battle_royale",
+        "capture_brain",
+        "web_busters",
+        "hot_potato",
+        "scavenger_hunt"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.round_break_sec.choice_0"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.round_break_sec.choice_1"
+        },
+        {
+          "value": 30,
+          "labelKey": "hosting.rule.round_break_sec.choice_2"
+        },
+        {
+          "value": 45,
+          "labelKey": "hosting.rule.round_break_sec.choice_3"
+        },
+        {
+          "value": 60,
+          "labelKey": "hosting.rule.round_break_sec.choice_4"
+        },
+        {
+          "value": 90,
+          "labelKey": "hosting.rule.round_break_sec.choice_5"
+        },
+        {
+          "value": 120,
+          "labelKey": "hosting.rule.round_break_sec.choice_6"
+        }
+      ]
+    },
+    {
+      "key": "hide_time_sec",
+      "labelKey": "hosting.rule.hide_time_sec.label",
+      "helpKey": "hosting.rule.hide_time_sec.help",
+      "type": "choice",
+      "default": 20,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek"
+      ],
+      "choices": [
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.hide_time_sec.choice_0"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.hide_time_sec.choice_1"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.hide_time_sec.choice_2"
+        },
+        {
+          "value": 20,
+          "labelKey": "hosting.rule.hide_time_sec.choice_3"
+        },
+        {
+          "value": 30,
+          "labelKey": "hosting.rule.hide_time_sec.choice_4"
+        },
+        {
+          "value": 45,
+          "labelKey": "hosting.rule.hide_time_sec.choice_5"
+        },
+        {
+          "value": 60,
+          "labelKey": "hosting.rule.hide_time_sec.choice_6"
+        }
+      ]
+    },
+    {
+      "key": "initial_seekers",
+      "labelKey": "hosting.rule.initial_seekers.label",
+      "helpKey": "hosting.rule.initial_seekers.help",
+      "type": "choice",
+      "default": 1,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek",
+        "freeze_tag"
+      ],
+      "choices": [
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.initial_seekers.choice_0"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.initial_seekers.choice_1"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.initial_seekers.choice_2"
+        }
+      ]
+    },
+    {
+      "key": "seeker_start_map",
+      "labelKey": "hosting.rule.seeker_start_map.label",
+      "helpKey": "hosting.rule.seeker_start_map.help",
+      "type": "choice",
+      "default": "CAMA",
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek"
+      ],
+      "choices": [
+        {
+          "value": "CAMA",
+          "labelKey": "hosting.rule.seeker_start_map.choice_0"
+        },
+        {
+          "value": "CAGP",
+          "labelKey": "hosting.rule.seeker_start_map.choice_1"
+        },
+        {
+          "value": "CAKC",
+          "labelKey": "hosting.rule.seeker_start_map.choice_2"
+        },
+        {
+          "value": "CABH",
+          "labelKey": "hosting.rule.seeker_start_map.choice_3"
+        },
+        {
+          "value": "CARE",
+          "labelKey": "hosting.rule.seeker_start_map.choice_4"
+        },
+        {
+          "value": "CALI",
+          "labelKey": "hosting.rule.seeker_start_map.choice_5"
+        },
+        {
+          "value": "CABU",
+          "labelKey": "hosting.rule.seeker_start_map.choice_6"
+        },
+        {
+          "value": "CAJA",
+          "labelKey": "hosting.rule.seeker_start_map.choice_7"
+        },
+        {
+          "value": "CASA",
+          "labelKey": "hosting.rule.seeker_start_map.choice_8"
+        },
+        {
+          "value": "LLLL",
+          "labelKey": "hosting.rule.seeker_start_map.choice_9"
+        },
+        {
+          "value": "CAMA_NIGHT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_10"
+        },
+        {
+          "value": "CAGP_NIGHT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_11"
+        },
+        {
+          "value": "CAKC_NIGHT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_12"
+        },
+        {
+          "value": "CABH_NIGHT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_13"
+        },
+        {
+          "value": "CARE_NIGHT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_14"
+        },
+        {
+          "value": "CALI_NIGHT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_15"
+        },
+        {
+          "value": "ASGR",
+          "labelKey": "hosting.rule.seeker_start_map.choice_16"
+        },
+        {
+          "value": "ASCO",
+          "labelKey": "hosting.rule.seeker_start_map.choice_17"
+        },
+        {
+          "value": "ASUP",
+          "labelKey": "hosting.rule.seeker_start_map.choice_18"
+        },
+        {
+          "value": "ASLB",
+          "labelKey": "hosting.rule.seeker_start_map.choice_19"
+        },
+        {
+          "value": "ASRU",
+          "labelKey": "hosting.rule.seeker_start_map.choice_20"
+        },
+        {
+          "value": "BBA1",
+          "labelKey": "hosting.rule.seeker_start_map.choice_21"
+        },
+        {
+          "value": "BBA2",
+          "labelKey": "hosting.rule.seeker_start_map.choice_22"
+        },
+        {
+          "value": "BBLT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_23"
+        },
+        {
+          "value": "SACU",
+          "labelKey": "hosting.rule.seeker_start_map.choice_24"
+        },
+        {
+          "value": "NIMP",
+          "labelKey": "hosting.rule.seeker_start_map.choice_25"
+        },
+        {
+          "value": "NIBA",
+          "labelKey": "hosting.rule.seeker_start_map.choice_26"
+        },
+        {
+          "value": "MIFL",
+          "labelKey": "hosting.rule.seeker_start_map.choice_27"
+        },
+        {
+          "value": "MIMM",
+          "labelKey": "hosting.rule.seeker_start_map.choice_28"
+        },
+        {
+          "value": "MILL",
+          "labelKey": "hosting.rule.seeker_start_map.choice_29"
+        },
+        {
+          "value": "LOMA",
+          "labelKey": "hosting.rule.seeker_start_map.choice_30"
+        },
+        {
+          "value": "LOCB",
+          "labelKey": "hosting.rule.seeker_start_map.choice_31"
+        },
+        {
+          "value": "MMI1",
+          "labelKey": "hosting.rule.seeker_start_map.choice_32"
+        },
+        {
+          "value": "MMI2",
+          "labelKey": "hosting.rule.seeker_start_map.choice_33"
+        },
+        {
+          "value": "MMDM",
+          "labelKey": "hosting.rule.seeker_start_map.choice_34"
+        },
+        {
+          "value": "THMS",
+          "labelKey": "hosting.rule.seeker_start_map.choice_35"
+        },
+        {
+          "value": "THCW",
+          "labelKey": "hosting.rule.seeker_start_map.choice_36"
+        },
+        {
+          "value": "THFB",
+          "labelKey": "hosting.rule.seeker_start_map.choice_37"
+        },
+        {
+          "value": "WWMA",
+          "labelKey": "hosting.rule.seeker_start_map.choice_38"
+        },
+        {
+          "value": "MCTC",
+          "labelKey": "hosting.rule.seeker_start_map.choice_39"
+        },
+        {
+          "value": "MCBB",
+          "labelKey": "hosting.rule.seeker_start_map.choice_40"
+        },
+        {
+          "value": "BVES",
+          "labelKey": "hosting.rule.seeker_start_map.choice_41"
+        },
+        {
+          "value": "BVRB",
+          "labelKey": "hosting.rule.seeker_start_map.choice_42"
+        },
+        {
+          "value": "BVMA",
+          "labelKey": "hosting.rule.seeker_start_map.choice_43"
+        },
+        {
+          "value": "BVWT",
+          "labelKey": "hosting.rule.seeker_start_map.choice_44"
+        },
+        {
+          "value": "BVWE",
+          "labelKey": "hosting.rule.seeker_start_map.choice_45"
+        },
+        {
+          "value": "BVWD",
+          "labelKey": "hosting.rule.seeker_start_map.choice_46"
+        },
+        {
+          "value": "BVWC",
+          "labelKey": "hosting.rule.seeker_start_map.choice_47"
+        }
+      ]
+    },
+    {
+      "key": "caught_join_seekers",
+      "labelKey": "hosting.rule.caught_join_seekers.label",
+      "helpKey": "hosting.rule.caught_join_seekers.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek"
+      ]
+    },
+    {
+      "key": "score_goal",
+      "labelKey": "hosting.rule.score_goal.label",
+      "helpKey": "hosting.rule.score_goal.help",
+      "type": "choice",
+      "default": 200,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "figment_hunt",
+        "king_of_the_mind",
+        "keep_away"
+      ],
+      "choices": [
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.score_goal.choice_0"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.score_goal.choice_1"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.score_goal.choice_2"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.score_goal.choice_3"
+        }
+      ]
+    },
+    {
+      "key": "modeset_potato_fuse",
+      "labelKey": "hosting.rule.modeset_potato_fuse.label",
+      "helpKey": "hosting.rule.modeset_potato_fuse.help",
+      "type": "choice",
+      "default": 15,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hot_potato"
+      ],
+      "choices": [
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_0"
+        },
+        {
+          "value": 9,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_1"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_2"
+        },
+        {
+          "value": 11,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_3"
+        },
+        {
+          "value": 12,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_4"
+        },
+        {
+          "value": 13,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_5"
+        },
+        {
+          "value": 14,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_6"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_7"
+        },
+        {
+          "value": 16,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_8"
+        },
+        {
+          "value": 17,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_9"
+        },
+        {
+          "value": 18,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_10"
+        },
+        {
+          "value": 19,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_11"
+        },
+        {
+          "value": 20,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_12"
+        },
+        {
+          "value": 21,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_13"
+        },
+        {
+          "value": 22,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_14"
+        },
+        {
+          "value": 23,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_15"
+        },
+        {
+          "value": 24,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_16"
+        },
+        {
+          "value": 25,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_17"
+        },
+        {
+          "value": 26,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_18"
+        },
+        {
+          "value": 27,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_19"
+        },
+        {
+          "value": 28,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_20"
+        },
+        {
+          "value": 29,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_21"
+        },
+        {
+          "value": 30,
+          "labelKey": "hosting.rule.modeset_potato_fuse.choice_22"
+        }
+      ]
+    },
+    {
+      "key": "modeset_potato_shrink",
+      "labelKey": "hosting.rule.modeset_potato_shrink.label",
+      "helpKey": "hosting.rule.modeset_potato_shrink.help",
+      "type": "choice",
+      "default": 2.5,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hot_potato"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_0"
+        },
+        {
+          "value": 0.5,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_1"
+        },
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_2"
+        },
+        {
+          "value": 1.5,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_3"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_4"
+        },
+        {
+          "value": 2.5,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_5"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_6"
+        },
+        {
+          "value": 3.5,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_7"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_8"
+        },
+        {
+          "value": 4.5,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_9"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_potato_shrink.choice_10"
+        }
+      ]
+    },
+    {
+      "key": "modeset_koth_move",
+      "labelKey": "hosting.rule.modeset_koth_move.label",
+      "helpKey": "hosting.rule.modeset_koth_move.help",
+      "type": "choice",
+      "default": 30,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "king_of_the_mind"
+      ],
+      "choices": [
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_0"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_1"
+        },
+        {
+          "value": 20,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_2"
+        },
+        {
+          "value": 25,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_3"
+        },
+        {
+          "value": 30,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_4"
+        },
+        {
+          "value": 35,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_5"
+        },
+        {
+          "value": 40,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_6"
+        },
+        {
+          "value": 45,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_7"
+        },
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_8"
+        },
+        {
+          "value": 55,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_9"
+        },
+        {
+          "value": 60,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_10"
+        },
+        {
+          "value": 65,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_11"
+        },
+        {
+          "value": 70,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_12"
+        },
+        {
+          "value": 75,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_13"
+        },
+        {
+          "value": 80,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_14"
+        },
+        {
+          "value": 85,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_15"
+        },
+        {
+          "value": 90,
+          "labelKey": "hosting.rule.modeset_koth_move.choice_16"
+        }
+      ]
+    },
+    {
+      "key": "modeset_lava_rise",
+      "labelKey": "hosting.rule.modeset_lava_rise.label",
+      "helpKey": "hosting.rule.modeset_lava_rise.help",
+      "type": "choice",
+      "default": 0,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "floor_is_lava"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_0"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_1"
+        },
+        {
+          "value": 20,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_2"
+        },
+        {
+          "value": 30,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_3"
+        },
+        {
+          "value": 40,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_4"
+        },
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_5"
+        },
+        {
+          "value": 60,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_6"
+        },
+        {
+          "value": 70,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_7"
+        },
+        {
+          "value": 80,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_8"
+        },
+        {
+          "value": 90,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_9"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_10"
+        },
+        {
+          "value": 110,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_11"
+        },
+        {
+          "value": 120,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_12"
+        },
+        {
+          "value": 130,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_13"
+        },
+        {
+          "value": 140,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_14"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_15"
+        },
+        {
+          "value": 160,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_16"
+        },
+        {
+          "value": 170,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_17"
+        },
+        {
+          "value": 180,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_18"
+        },
+        {
+          "value": 190,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_19"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_20"
+        },
+        {
+          "value": 210,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_21"
+        },
+        {
+          "value": 220,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_22"
+        },
+        {
+          "value": 230,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_23"
+        },
+        {
+          "value": 240,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_24"
+        },
+        {
+          "value": 250,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_25"
+        },
+        {
+          "value": 260,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_26"
+        },
+        {
+          "value": 270,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_27"
+        },
+        {
+          "value": 280,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_28"
+        },
+        {
+          "value": 290,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_29"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_30"
+        },
+        {
+          "value": 310,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_31"
+        },
+        {
+          "value": 320,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_32"
+        },
+        {
+          "value": 330,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_33"
+        },
+        {
+          "value": 340,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_34"
+        },
+        {
+          "value": 350,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_35"
+        },
+        {
+          "value": 360,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_36"
+        },
+        {
+          "value": 370,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_37"
+        },
+        {
+          "value": 380,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_38"
+        },
+        {
+          "value": 390,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_39"
+        },
+        {
+          "value": 400,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_40"
+        },
+        {
+          "value": 410,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_41"
+        },
+        {
+          "value": 420,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_42"
+        },
+        {
+          "value": 430,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_43"
+        },
+        {
+          "value": 440,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_44"
+        },
+        {
+          "value": 450,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_45"
+        },
+        {
+          "value": 460,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_46"
+        },
+        {
+          "value": 470,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_47"
+        },
+        {
+          "value": 480,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_48"
+        },
+        {
+          "value": 490,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_49"
+        },
+        {
+          "value": 500,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_50"
+        },
+        {
+          "value": 510,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_51"
+        },
+        {
+          "value": 520,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_52"
+        },
+        {
+          "value": 530,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_53"
+        },
+        {
+          "value": 540,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_54"
+        },
+        {
+          "value": 550,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_55"
+        },
+        {
+          "value": 560,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_56"
+        },
+        {
+          "value": 570,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_57"
+        },
+        {
+          "value": 580,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_58"
+        },
+        {
+          "value": 590,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_59"
+        },
+        {
+          "value": 600,
+          "labelKey": "hosting.rule.modeset_lava_rise.choice_60"
+        }
+      ]
+    },
+    {
+      "key": "modeset_lava_rest",
+      "labelKey": "hosting.rule.modeset_lava_rest.label",
+      "helpKey": "hosting.rule.modeset_lava_rest.help",
+      "type": "choice",
+      "default": 6,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "floor_is_lava"
+      ],
+      "choices": [
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_0"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_1"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_2"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_3"
+        },
+        {
+          "value": 7,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_4"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_5"
+        },
+        {
+          "value": 9,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_6"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_7"
+        },
+        {
+          "value": 11,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_8"
+        },
+        {
+          "value": 12,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_9"
+        },
+        {
+          "value": 13,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_10"
+        },
+        {
+          "value": 14,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_11"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.modeset_lava_rest.choice_12"
+        }
+      ]
+    },
+    {
+      "key": "modeset_lava_time",
+      "labelKey": "hosting.rule.modeset_lava_time.label",
+      "helpKey": "hosting.rule.modeset_lava_time.help",
+      "type": "choice",
+      "default": 5,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "floor_is_lava"
+      ],
+      "choices": [
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_0"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_1"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_2"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_3"
+        },
+        {
+          "value": 7,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_4"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_5"
+        },
+        {
+          "value": 9,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_6"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_7"
+        },
+        {
+          "value": 11,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_8"
+        },
+        {
+          "value": 12,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_9"
+        },
+        {
+          "value": 13,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_10"
+        },
+        {
+          "value": 14,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_11"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.modeset_lava_time.choice_12"
+        }
+      ]
+    },
+    {
+      "key": "modeset_zone_start",
+      "labelKey": "hosting.rule.modeset_zone_start.label",
+      "helpKey": "hosting.rule.modeset_zone_start.help",
+      "type": "choice",
+      "default": 2800,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "battle_royale"
+      ],
+      "choices": [
+        {
+          "value": 1000,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_0"
+        },
+        {
+          "value": 1200,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_1"
+        },
+        {
+          "value": 1400,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_2"
+        },
+        {
+          "value": 1600,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_3"
+        },
+        {
+          "value": 1800,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_4"
+        },
+        {
+          "value": 2000,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_5"
+        },
+        {
+          "value": 2200,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_6"
+        },
+        {
+          "value": 2400,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_7"
+        },
+        {
+          "value": 2600,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_8"
+        },
+        {
+          "value": 2800,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_9"
+        },
+        {
+          "value": 3000,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_10"
+        },
+        {
+          "value": 3200,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_11"
+        },
+        {
+          "value": 3400,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_12"
+        },
+        {
+          "value": 3600,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_13"
+        },
+        {
+          "value": 3800,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_14"
+        },
+        {
+          "value": 4000,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_15"
+        },
+        {
+          "value": 4200,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_16"
+        },
+        {
+          "value": 4400,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_17"
+        },
+        {
+          "value": 4600,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_18"
+        },
+        {
+          "value": 4800,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_19"
+        },
+        {
+          "value": 5000,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_20"
+        },
+        {
+          "value": 5200,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_21"
+        },
+        {
+          "value": 5400,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_22"
+        },
+        {
+          "value": 5600,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_23"
+        },
+        {
+          "value": 5800,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_24"
+        },
+        {
+          "value": 6000,
+          "labelKey": "hosting.rule.modeset_zone_start.choice_25"
+        }
+      ]
+    },
+    {
+      "key": "modeset_zone_end",
+      "labelKey": "hosting.rule.modeset_zone_end.label",
+      "helpKey": "hosting.rule.modeset_zone_end.help",
+      "type": "choice",
+      "default": 260,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "battle_royale"
+      ],
+      "choices": [
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_0"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_1"
+        },
+        {
+          "value": 250,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_2"
+        },
+        {
+          "value": 260,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_3"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_4"
+        },
+        {
+          "value": 350,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_5"
+        },
+        {
+          "value": 400,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_6"
+        },
+        {
+          "value": 450,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_7"
+        },
+        {
+          "value": 500,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_8"
+        },
+        {
+          "value": 550,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_9"
+        },
+        {
+          "value": 600,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_10"
+        },
+        {
+          "value": 650,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_11"
+        },
+        {
+          "value": 700,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_12"
+        },
+        {
+          "value": 750,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_13"
+        },
+        {
+          "value": 800,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_14"
+        },
+        {
+          "value": 850,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_15"
+        },
+        {
+          "value": 900,
+          "labelKey": "hosting.rule.modeset_zone_end.choice_16"
+        }
+      ]
+    },
+    {
+      "key": "modeset_crown_step",
+      "labelKey": "hosting.rule.modeset_crown_step.label",
+      "helpKey": "hosting.rule.modeset_crown_step.help",
+      "type": "choice",
+      "default": 15,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "keep_away"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_0"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_1"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_2"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_3"
+        },
+        {
+          "value": 20,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_4"
+        },
+        {
+          "value": 25,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_5"
+        },
+        {
+          "value": 30,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_6"
+        },
+        {
+          "value": 35,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_7"
+        },
+        {
+          "value": 40,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_8"
+        },
+        {
+          "value": 45,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_9"
+        },
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.modeset_crown_step.choice_10"
+        }
+      ]
+    },
+    {
+      "key": "modeset_hunt_maps",
+      "labelKey": "hosting.rule.modeset_hunt_maps.label",
+      "helpKey": "hosting.rule.modeset_hunt_maps.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "figment_hunt"
+      ]
+    },
+    {
+      "key": "modeset_potato_pass",
+      "labelKey": "hosting.rule.modeset_potato_pass.label",
+      "helpKey": "hosting.rule.modeset_potato_pass.help",
+      "type": "choice",
+      "default": 145,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hot_potato"
+      ],
+      "choices": [
+        {
+          "value": 80,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_0"
+        },
+        {
+          "value": 85,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_1"
+        },
+        {
+          "value": 90,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_2"
+        },
+        {
+          "value": 95,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_3"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_4"
+        },
+        {
+          "value": 105,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_5"
+        },
+        {
+          "value": 110,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_6"
+        },
+        {
+          "value": 115,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_7"
+        },
+        {
+          "value": 120,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_8"
+        },
+        {
+          "value": 125,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_9"
+        },
+        {
+          "value": 130,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_10"
+        },
+        {
+          "value": 135,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_11"
+        },
+        {
+          "value": 140,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_12"
+        },
+        {
+          "value": 145,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_13"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_14"
+        },
+        {
+          "value": 155,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_15"
+        },
+        {
+          "value": 160,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_16"
+        },
+        {
+          "value": 165,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_17"
+        },
+        {
+          "value": 170,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_18"
+        },
+        {
+          "value": 175,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_19"
+        },
+        {
+          "value": 180,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_20"
+        },
+        {
+          "value": 185,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_21"
+        },
+        {
+          "value": 190,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_22"
+        },
+        {
+          "value": 195,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_23"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_24"
+        },
+        {
+          "value": 205,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_25"
+        },
+        {
+          "value": 210,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_26"
+        },
+        {
+          "value": 215,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_27"
+        },
+        {
+          "value": 220,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_28"
+        },
+        {
+          "value": 225,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_29"
+        },
+        {
+          "value": 230,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_30"
+        },
+        {
+          "value": 235,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_31"
+        },
+        {
+          "value": 240,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_32"
+        },
+        {
+          "value": 245,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_33"
+        },
+        {
+          "value": 250,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_34"
+        },
+        {
+          "value": 255,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_35"
+        },
+        {
+          "value": 260,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_36"
+        },
+        {
+          "value": 265,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_37"
+        },
+        {
+          "value": 270,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_38"
+        },
+        {
+          "value": 275,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_39"
+        },
+        {
+          "value": 280,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_40"
+        },
+        {
+          "value": 285,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_41"
+        },
+        {
+          "value": 290,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_42"
+        },
+        {
+          "value": 295,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_43"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.modeset_potato_pass.choice_44"
+        }
+      ]
+    },
+    {
+      "key": "modeset_race_laps",
+      "labelKey": "hosting.rule.modeset_race_laps.label",
+      "helpKey": "hosting.rule.modeset_race_laps.help",
+      "type": "choice",
+      "default": 1,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "mental_race"
+      ],
+      "choices": [
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.modeset_race_laps.choice_0"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_race_laps.choice_1"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_race_laps.choice_2"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_race_laps.choice_3"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_race_laps.choice_4"
+        }
+      ]
+    },
+    {
+      "key": "modeset_boss_count",
+      "labelKey": "hosting.rule.modeset_boss_count.label",
+      "helpKey": "hosting.rule.modeset_boss_count.help",
+      "type": "choice",
+      "default": 7,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ],
+      "choices": [
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.modeset_boss_count.choice_0"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_boss_count.choice_1"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_boss_count.choice_2"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_boss_count.choice_3"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_boss_count.choice_4"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_boss_count.choice_5"
+        },
+        {
+          "value": 7,
+          "labelKey": "hosting.rule.modeset_boss_count.choice_6"
+        }
+      ]
+    },
+    {
+      "key": "modeset_boss_lives",
+      "labelKey": "hosting.rule.modeset_boss_lives.label",
+      "helpKey": "hosting.rule.modeset_boss_lives.help",
+      "type": "choice",
+      "default": 0,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_0"
+        },
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_1"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_2"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_3"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_4"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_5"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_6"
+        },
+        {
+          "value": 7,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_7"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_8"
+        },
+        {
+          "value": 9,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_9"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_10"
+        },
+        {
+          "value": 11,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_11"
+        },
+        {
+          "value": 12,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_12"
+        },
+        {
+          "value": 13,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_13"
+        },
+        {
+          "value": 14,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_14"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.modeset_boss_lives.choice_15"
+        }
+      ]
+    },
+    {
+      "key": "modeset_boss_linda",
+      "labelKey": "hosting.rule.modeset_boss_linda.label",
+      "helpKey": "hosting.rule.modeset_boss_linda.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "modeset_boss_tank",
+      "labelKey": "hosting.rule.modeset_boss_tank.label",
+      "helpKey": "hosting.rule.modeset_boss_tank.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "modeset_boss_kochamara",
+      "labelKey": "hosting.rule.modeset_boss_kochamara.label",
+      "helpKey": "hosting.rule.modeset_boss_kochamara.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "modeset_boss_den_mother",
+      "labelKey": "hosting.rule.modeset_boss_den_mother.label",
+      "helpKey": "hosting.rule.modeset_boss_den_mother.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "modeset_boss_jasper",
+      "labelKey": "hosting.rule.modeset_boss_jasper.label",
+      "helpKey": "hosting.rule.modeset_boss_jasper.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "modeset_boss_odio",
+      "labelKey": "hosting.rule.modeset_boss_odio.label",
+      "helpKey": "hosting.rule.modeset_boss_odio.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "modeset_boss_butcher",
+      "labelKey": "hosting.rule.modeset_boss_butcher.label",
+      "helpKey": "hosting.rule.modeset_boss_butcher.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "modeset_koth_teams",
+      "labelKey": "hosting.rule.modeset_koth_teams.label",
+      "helpKey": "hosting.rule.modeset_koth_teams.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "king_of_the_mind"
+      ]
+    },
+    {
+      "key": "modeset_crown_teams",
+      "labelKey": "hosting.rule.modeset_crown_teams.label",
+      "helpKey": "hosting.rule.modeset_crown_teams.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "keep_away"
+      ]
+    },
+    {
+      "key": "modeset_brain_goal",
+      "labelKey": "hosting.rule.modeset_brain_goal.label",
+      "helpKey": "hosting.rule.modeset_brain_goal.help",
+      "type": "choice",
+      "default": 3,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "capture_brain"
+      ],
+      "choices": [
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_0"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_1"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_2"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_3"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_4"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_5"
+        },
+        {
+          "value": 7,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_6"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_7"
+        },
+        {
+          "value": 9,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_8"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_brain_goal.choice_9"
+        }
+      ]
+    },
+    {
+      "key": "modeset_scav_items",
+      "labelKey": "hosting.rule.modeset_scav_items.label",
+      "helpKey": "hosting.rule.modeset_scav_items.help",
+      "type": "choice",
+      "default": 16,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "scavenger_hunt"
+      ],
+      "choices": [
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_scav_items.choice_0"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_scav_items.choice_1"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_scav_items.choice_2"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_scav_items.choice_3"
+        },
+        {
+          "value": 12,
+          "labelKey": "hosting.rule.modeset_scav_items.choice_4"
+        },
+        {
+          "value": 14,
+          "labelKey": "hosting.rule.modeset_scav_items.choice_5"
+        },
+        {
+          "value": 16,
+          "labelKey": "hosting.rule.modeset_scav_items.choice_6"
+        }
+      ]
+    },
+    {
+      "key": "modeset_br_hits",
+      "labelKey": "hosting.rule.modeset_br_hits.label",
+      "helpKey": "hosting.rule.modeset_br_hits.help",
+      "type": "choice",
+      "default": 0,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "battle_royale"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_0"
+        },
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_1"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_2"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_3"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_4"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_5"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_6"
+        },
+        {
+          "value": 7,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_7"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_8"
+        },
+        {
+          "value": 9,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_9"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_br_hits.choice_10"
+        }
+      ]
+    },
+    {
+      "key": "modeset_br_teams",
+      "labelKey": "hosting.rule.modeset_br_teams.label",
+      "helpKey": "hosting.rule.modeset_br_teams.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "battle_royale"
+      ]
+    },
+    {
+      "key": "modeset_hide_censors",
+      "labelKey": "hosting.rule.modeset_hide_censors.label",
+      "helpKey": "hosting.rule.modeset_hide_censors.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek"
+      ]
+    },
+    {
+      "key": "modeset_hide_sight",
+      "labelKey": "hosting.rule.modeset_hide_sight.label",
+      "helpKey": "hosting.rule.modeset_hide_sight.help",
+      "type": "choice",
+      "default": 0,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "hide_and_seek"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_0"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_1"
+        },
+        {
+          "value": 20,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_2"
+        },
+        {
+          "value": 30,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_3"
+        },
+        {
+          "value": 40,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_4"
+        },
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_5"
+        },
+        {
+          "value": 60,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_6"
+        },
+        {
+          "value": 70,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_7"
+        },
+        {
+          "value": 80,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_8"
+        },
+        {
+          "value": 90,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_9"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_10"
+        },
+        {
+          "value": 110,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_11"
+        },
+        {
+          "value": 120,
+          "labelKey": "hosting.rule.modeset_hide_sight.choice_12"
+        }
+      ]
+    },
+    {
+      "key": "modeset_race_air",
+      "labelKey": "hosting.rule.modeset_race_air.label",
+      "helpKey": "hosting.rule.modeset_race_air.help",
+      "type": "choice",
+      "default": 0,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "mental_race"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_race_air.choice_0"
+        },
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.modeset_race_air.choice_1"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.modeset_race_air.choice_2"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.modeset_race_air.choice_3"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.modeset_race_air.choice_4"
+        },
+        {
+          "value": 250,
+          "labelKey": "hosting.rule.modeset_race_air.choice_5"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.modeset_race_air.choice_6"
+        },
+        {
+          "value": 350,
+          "labelKey": "hosting.rule.modeset_race_air.choice_7"
+        },
+        {
+          "value": 400,
+          "labelKey": "hosting.rule.modeset_race_air.choice_8"
+        },
+        {
+          "value": 450,
+          "labelKey": "hosting.rule.modeset_race_air.choice_9"
+        },
+        {
+          "value": 500,
+          "labelKey": "hosting.rule.modeset_race_air.choice_10"
+        },
+        {
+          "value": 550,
+          "labelKey": "hosting.rule.modeset_race_air.choice_11"
+        },
+        {
+          "value": 600,
+          "labelKey": "hosting.rule.modeset_race_air.choice_12"
+        }
+      ]
+    },
+    {
+      "key": "modeset_web_count",
+      "labelKey": "hosting.rule.modeset_web_count.label",
+      "helpKey": "hosting.rule.modeset_web_count.help",
+      "type": "choice",
+      "default": 10,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "web_busters"
+      ],
+      "choices": [
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_web_count.choice_0"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.modeset_web_count.choice_1"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.modeset_web_count.choice_2"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.modeset_web_count.choice_3"
+        },
+        {
+          "value": 6,
+          "labelKey": "hosting.rule.modeset_web_count.choice_4"
+        },
+        {
+          "value": 7,
+          "labelKey": "hosting.rule.modeset_web_count.choice_5"
+        },
+        {
+          "value": 8,
+          "labelKey": "hosting.rule.modeset_web_count.choice_6"
+        },
+        {
+          "value": 9,
+          "labelKey": "hosting.rule.modeset_web_count.choice_7"
+        },
+        {
+          "value": 10,
+          "labelKey": "hosting.rule.modeset_web_count.choice_8"
+        },
+        {
+          "value": 11,
+          "labelKey": "hosting.rule.modeset_web_count.choice_9"
+        },
+        {
+          "value": 12,
+          "labelKey": "hosting.rule.modeset_web_count.choice_10"
+        },
+        {
+          "value": 13,
+          "labelKey": "hosting.rule.modeset_web_count.choice_11"
+        },
+        {
+          "value": 14,
+          "labelKey": "hosting.rule.modeset_web_count.choice_12"
+        },
+        {
+          "value": 15,
+          "labelKey": "hosting.rule.modeset_web_count.choice_13"
+        },
+        {
+          "value": 16,
+          "labelKey": "hosting.rule.modeset_web_count.choice_14"
+        },
+        {
+          "value": 17,
+          "labelKey": "hosting.rule.modeset_web_count.choice_15"
+        },
+        {
+          "value": 18,
+          "labelKey": "hosting.rule.modeset_web_count.choice_16"
+        },
+        {
+          "value": 19,
+          "labelKey": "hosting.rule.modeset_web_count.choice_17"
+        },
+        {
+          "value": 20,
+          "labelKey": "hosting.rule.modeset_web_count.choice_18"
+        }
+      ]
+    },
+    {
+      "key": "modeset_web_maps",
+      "labelKey": "hosting.rule.modeset_web_maps.label",
+      "helpKey": "hosting.rule.modeset_web_maps.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "web_busters"
+      ]
+    },
+    {
+      "key": "modeset_scav_markers",
+      "labelKey": "hosting.rule.modeset_scav_markers.label",
+      "helpKey": "hosting.rule.modeset_scav_markers.help",
+      "type": "choice",
+      "default": 0,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "scavenger_hunt"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.modeset_scav_markers.choice_0"
+        },
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.modeset_scav_markers.choice_1"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.modeset_scav_markers.choice_2"
+        }
+      ]
+    },
+    {
+      "key": "modeset_scav_same",
+      "labelKey": "hosting.rule.modeset_scav_same.label",
+      "helpKey": "hosting.rule.modeset_scav_same.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.this_mode",
+      "modes": [
+        "scavenger_hunt"
+      ]
+    },
+    {
+      "key": "coop_revive",
+      "labelKey": "hosting.rule.coop_revive.label",
+      "helpKey": "hosting.rule.coop_revive.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.players",
+      "modes": [
+        "coop",
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "revive_sec",
+      "labelKey": "hosting.rule.revive_sec.label",
+      "helpKey": "hosting.rule.revive_sec.help",
+      "type": "choice",
+      "default": 3,
+      "groupKey": "hosting.group.players",
+      "modes": [
+        "coop",
+        "boss_rush"
+      ],
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.revive_sec.choice_0"
+        },
+        {
+          "value": 1,
+          "labelKey": "hosting.rule.revive_sec.choice_1"
+        },
+        {
+          "value": 2,
+          "labelKey": "hosting.rule.revive_sec.choice_2"
+        },
+        {
+          "value": 3,
+          "labelKey": "hosting.rule.revive_sec.choice_3"
+        },
+        {
+          "value": 4,
+          "labelKey": "hosting.rule.revive_sec.choice_4"
+        },
+        {
+          "value": 5,
+          "labelKey": "hosting.rule.revive_sec.choice_5"
+        }
+      ]
+    },
+    {
+      "key": "shared_healing",
+      "labelKey": "hosting.rule.shared_healing.label",
+      "helpKey": "hosting.rule.shared_healing.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.players",
+      "modes": [
+        "coop",
+        "boss_rush"
+      ]
+    },
+    {
+      "key": "friendly_fire",
+      "labelKey": "hosting.rule.friendly_fire.label",
+      "helpKey": "hosting.rule.friendly_fire.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.players"
+    },
+    {
+      "key": "player_collision",
+      "labelKey": "hosting.rule.player_collision.label",
+      "helpKey": "hosting.rule.player_collision.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.players"
+    },
+    {
+      "key": "one_hit_ko",
+      "labelKey": "hosting.rule.one_hit_ko.label",
+      "helpKey": "hosting.rule.one_hit_ko.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.players"
+    },
+    {
+      "key": "enemies_attack",
+      "labelKey": "hosting.rule.enemies_attack.label",
+      "helpKey": "hosting.rule.enemies_attack.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.enemies",
+      "modeDefaults": {
+        "freeroam": false
+      }
+    },
+    {
+      "key": "attack_passive_animals",
+      "labelKey": "hosting.rule.attack_passive_animals.label",
+      "helpKey": "hosting.rule.attack_passive_animals.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.enemies",
+      "modeDefaults": {
+        "freeroam": false,
+        "hide_and_seek": false,
+        "figment_hunt": false,
+        "king_of_the_mind": false,
+        "mental_race": false,
+        "boss_rush": false,
+        "keep_away": false,
+        "floor_is_lava": false,
+        "freeze_tag": false,
+        "hot_potato": false,
+        "battle_royale": false,
+        "capture_brain": false,
+        "scavenger_hunt": false,
+        "web_busters": false
+      }
+    },
+    {
+      "key": "peaceful_aggressive_animals",
+      "labelKey": "hosting.rule.peaceful_aggressive_animals.label",
+      "helpKey": "hosting.rule.peaceful_aggressive_animals.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.enemies",
+      "modeDefaults": {
+        "freeroam": true,
+        "hide_and_seek": true,
+        "figment_hunt": true,
+        "king_of_the_mind": true,
+        "mental_race": true,
+        "boss_rush": true,
+        "keep_away": true,
+        "floor_is_lava": true,
+        "freeze_tag": true,
+        "hot_potato": true,
+        "battle_royale": true,
+        "capture_brain": true,
+        "scavenger_hunt": true,
+        "web_busters": true
+      }
+    },
+    {
+      "key": "enemy_damage_pct",
+      "labelKey": "hosting.rule.enemy_damage_pct.label",
+      "helpKey": "hosting.rule.enemy_damage_pct.help",
+      "type": "choice",
+      "default": 100,
+      "groupKey": "hosting.group.enemies",
+      "choices": [
+        {
+          "value": 0,
+          "labelKey": "hosting.rule.enemy_damage_pct.choice_0"
+        },
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.enemy_damage_pct.choice_1"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.enemy_damage_pct.choice_2"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.enemy_damage_pct.choice_3"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.enemy_damage_pct.choice_4"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.enemy_damage_pct.choice_5"
+        },
+        {
+          "value": 400,
+          "labelKey": "hosting.rule.enemy_damage_pct.choice_6"
+        }
+      ]
+    },
+    {
+      "key": "enemy_health_pct",
+      "labelKey": "hosting.rule.enemy_health_pct.label",
+      "helpKey": "hosting.rule.enemy_health_pct.help",
+      "type": "choice",
+      "default": 100,
+      "groupKey": "hosting.group.enemies",
+      "choices": [
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.enemy_health_pct.choice_0"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.enemy_health_pct.choice_1"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.enemy_health_pct.choice_2"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.enemy_health_pct.choice_3"
+        },
+        {
+          "value": 300,
+          "labelKey": "hosting.rule.enemy_health_pct.choice_4"
+        },
+        {
+          "value": 500,
+          "labelKey": "hosting.rule.enemy_health_pct.choice_5"
+        }
+      ]
+    },
+    {
+      "key": "enemy_speed_pct",
+      "labelKey": "hosting.rule.enemy_speed_pct.label",
+      "helpKey": "hosting.rule.enemy_speed_pct.help",
+      "type": "choice",
+      "default": 100,
+      "groupKey": "hosting.group.enemies",
+      "choices": [
+        {
+          "value": 75,
+          "labelKey": "hosting.rule.enemy_speed_pct.choice_0"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.enemy_speed_pct.choice_1"
+        },
+        {
+          "value": 125,
+          "labelKey": "hosting.rule.enemy_speed_pct.choice_2"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.enemy_speed_pct.choice_3"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.enemy_speed_pct.choice_4"
+        }
+      ]
+    },
+    {
+      "key": "gravity_pct",
+      "labelKey": "hosting.rule.gravity_pct.label",
+      "helpKey": "hosting.rule.gravity_pct.help",
+      "type": "choice",
+      "default": 100,
+      "groupKey": "hosting.group.speed_and_size",
+      "choices": [
+        {
+          "value": 50,
+          "labelKey": "hosting.rule.gravity_pct.choice_0"
+        },
+        {
+          "value": 75,
+          "labelKey": "hosting.rule.gravity_pct.choice_1"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.gravity_pct.choice_2"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.gravity_pct.choice_3"
+        }
+      ]
+    },
+    {
+      "key": "player_speed_pct",
+      "labelKey": "hosting.rule.player_speed_pct.label",
+      "helpKey": "hosting.rule.player_speed_pct.help",
+      "type": "choice",
+      "default": 100,
+      "groupKey": "hosting.group.speed_and_size",
+      "choices": [
+        {
+          "value": 75,
+          "labelKey": "hosting.rule.player_speed_pct.choice_0"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.player_speed_pct.choice_1"
+        },
+        {
+          "value": 125,
+          "labelKey": "hosting.rule.player_speed_pct.choice_2"
+        },
+        {
+          "value": 150,
+          "labelKey": "hosting.rule.player_speed_pct.choice_3"
+        },
+        {
+          "value": 200,
+          "labelKey": "hosting.rule.player_speed_pct.choice_4"
+        }
+      ]
+    },
+    {
+      "key": "player_scale_pct",
+      "labelKey": "hosting.rule.player_scale_pct.label",
+      "helpKey": "hosting.rule.player_scale_pct.help",
+      "type": "choice",
+      "default": 100,
+      "groupKey": "hosting.group.speed_and_size",
+      "choices": [
+        {
+          "value": 55,
+          "labelKey": "hosting.rule.player_scale_pct.choice_0"
+        },
+        {
+          "value": 75,
+          "labelKey": "hosting.rule.player_scale_pct.choice_1"
+        },
+        {
+          "value": 100,
+          "labelKey": "hosting.rule.player_scale_pct.choice_2"
+        },
+        {
+          "value": 135,
+          "labelKey": "hosting.rule.player_scale_pct.choice_3"
+        },
+        {
+          "value": 165,
+          "labelKey": "hosting.rule.player_scale_pct.choice_4"
+        }
+      ]
+    },
+    {
+      "key": "disable_camera_shake",
+      "labelKey": "hosting.rule.disable_camera_shake.label",
+      "helpKey": "hosting.rule.disable_camera_shake.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "key": "narrative_combat",
+      "labelKey": "hosting.rule.narrative_combat.label",
+      "helpKey": "hosting.rule.narrative_combat.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "key": "regenerate_health",
+      "labelKey": "hosting.rule.regenerate_health.label",
+      "helpKey": "hosting.rule.regenerate_health.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "key": "unlimited_lives",
+      "labelKey": "hosting.rule.unlimited_lives.label",
+      "helpKey": "hosting.rule.unlimited_lives.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "key": "unlimited_ammo",
+      "labelKey": "hosting.rule.unlimited_ammo.label",
+      "helpKey": "hosting.rule.unlimited_ammo.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "key": "original_meat_circus",
+      "labelKey": "hosting.rule.original_meat_circus.label",
+      "helpKey": "hosting.rule.original_meat_circus.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "key": "fix_known_bugs",
+      "labelKey": "hosting.rule.fix_known_bugs.label",
+      "helpKey": "hosting.rule.fix_known_bugs.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.cheats_and_fixes"
+    },
+    {
+      "key": "rules_popup",
+      "labelKey": "hosting.rule.rules_popup.label",
+      "helpKey": "hosting.rule.rules_popup.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.host"
+    },
+    {
+      "key": "host_migration",
+      "labelKey": "hosting.rule.host_migration.label",
+      "helpKey": "hosting.rule.host_migration.help",
+      "type": "toggle",
+      "default": true,
+      "groupKey": "hosting.group.host"
+    },
+    {
+      "key": "dedicated_host",
+      "labelKey": "hosting.rule.dedicated_host.label",
+      "helpKey": "hosting.rule.dedicated_host.help",
+      "type": "toggle",
+      "default": false,
+      "groupKey": "hosting.group.host"
+    },
+    {
+      "key": "story_cutscenes",
+      "labelKey": "hosting.rule.story_cutscenes.label",
+      "helpKey": "hosting.rule.story_cutscenes.help",
+      "groupKey": "hosting.group.this_mode",
+      "type": "switch",
+      "default": true,
+      "modes": [
+        "coop"
+      ]
+    },
+    {
+      "key": "invites_include_password",
+      "labelKey": "hosting.rule.invites_include_password.label",
+      "helpKey": "hosting.rule.invites_include_password.help",
+      "groupKey": "hosting.group.host",
+      "type": "switch",
+      "default": false
+    }
+  ]
+}

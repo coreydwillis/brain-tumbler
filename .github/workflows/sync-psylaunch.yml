@@ -1,0 +1,29 @@
+name: Sync Psylaunch
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      target_version:
+        description: "Optional explicit Psylaunch version to sync"
+        required: false
+        type: string
+        default: ""
+  repository_dispatch:
+    types:
+      - psylaunch-release
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    uses: coreydwillis/Psylaunch/.github/workflows/reusable-sync-consumer.yml@v0.1.0
+    with:
+      lock_path: "launcher/psylaunch/psylaunch.lock.json"
+      manifest_dir: "launcher/psylaunch"
+      channel: "stable"
+      draft: true
+      target_version: ${{ github.event.inputs.target_version || github.event.client_payload.version || '' }}
