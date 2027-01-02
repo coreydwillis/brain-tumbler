@@ -201,6 +201,11 @@
   },
   {
     "tab": "accessibility",
+    "title": "Auto-Level Camera Pitch",
+    "keywords": "camera pitch center controls"
+  },
+  {
+    "tab": "accessibility",
     "title": "Mouse Sensitivity",
     "keywords": "mouse speed aim controls"
   },

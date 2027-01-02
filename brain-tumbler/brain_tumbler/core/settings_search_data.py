@@ -40,6 +40,7 @@ CATALOG = (
     ('accessibility', 'First-Person Vertical Aim', 'invert inverted inversion look aim controls'),
     ('accessibility', 'Disable Camera Shake', 'motion sickness screen shake'),
     ('accessibility', 'Auto-Center Camera Behind Raz', 'camera recenter controls'),
+    ('accessibility', 'Auto-Level Camera Pitch', 'camera pitch center controls'),
     ('accessibility', 'Mouse Sensitivity', 'mouse speed aim controls'),
     ('accessibility', 'Controller Deadzone', 'gamepad stick analog controls'),
     ('accessibility', 'Controller Vibration', 'rumble haptics gamepad controls'),

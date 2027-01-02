@@ -44,6 +44,7 @@ namespace BrainTumbler
             new SearchItem("accessibility", "First-Person Vertical Aim", "invert inverted inversion look aim controls"),
             new SearchItem("accessibility", "Disable Camera Shake", "motion sickness screen shake"),
             new SearchItem("accessibility", "Auto-Center Camera Behind Raz", "camera recenter controls"),
+            new SearchItem("accessibility", "Auto-Level Camera Pitch", "camera pitch center controls"),
             new SearchItem("accessibility", "Mouse Sensitivity", "mouse speed aim controls"),
             new SearchItem("accessibility", "Controller Deadzone", "gamepad stick analog controls"),
             new SearchItem("accessibility", "Controller Vibration", "rumble haptics gamepad controls"),

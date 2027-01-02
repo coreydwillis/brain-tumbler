@@ -615,9 +615,9 @@ namespace BrainTumbler
             y = AddComboRow(page, y, "Camera Shake Intensity", "Scales camera shake effects when not fully disabled",
                 new[] { "0%", "25%", "50%", "75%", "100%" }, out cbCameraShake);
             ToggleSwitch center, level, vibration;
-            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Shared with Controls", out center);
+            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "On: swings behind Raz while moving. Off: keeps your horizontal camera angle.", out center);
             MirrorToggle(tgAutoCenter, center);
-            y = AddToggleRow(page, y, "Auto-Level Camera Pitch", "Shared with Controls", out level);
+            y = AddToggleRow(page, y, "Auto-Level Camera Pitch", "On: tilts back to level while moving. Off: keeps your vertical camera angle.", out level);
             MirrorToggle(tgAutoLevel, level);
             y = AddHeading(page, "Input", y);
             FluentSlider sensitivity, deadzone;

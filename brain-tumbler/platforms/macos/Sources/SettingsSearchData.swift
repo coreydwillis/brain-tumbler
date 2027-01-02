@@ -41,6 +41,7 @@ extension SettingsSearch {
         .init("accessibility", "First-Person Vertical Aim", "invert inverted inversion look aim controls"),
         .init("accessibility", "Disable Camera Shake", "motion sickness screen shake"),
         .init("accessibility", "Auto-Center Camera Behind Raz", "camera recenter controls"),
+        .init("accessibility", "Auto-Level Camera Pitch", "camera pitch center controls"),
         .init("accessibility", "Mouse Sensitivity", "mouse speed aim controls"),
         .init("accessibility", "Controller Deadzone", "gamepad stick analog controls"),
         .init("accessibility", "Controller Vibration", "rumble haptics gamepad controls"),
