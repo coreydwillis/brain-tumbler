@@ -21,7 +21,7 @@ extension SettingsSearch {
         .init("controls", "Vertical Camera (Y)", "invert inverted inversion up down mouse"),
         .init("controls", "First-Person Vertical Aim", "invert inverted inversion look aim"),
         .init("controls", "Auto-Center Camera Behind Raz", "camera recenter turn"),
-        .init("controls", "Auto-Level Camera Pitch While Moving", "camera pitch center"),
+        .init("controls", "Auto-Level Camera Pitch", "camera pitch center"),
         .init("controls", "Mouse Sensitivity", "mouse speed aim"),
         .init("controls", "Controller Deadzone", "gamepad stick analog dead zone"),
         .init("controls", "Controller Vibration", "rumble haptics gamepad"),

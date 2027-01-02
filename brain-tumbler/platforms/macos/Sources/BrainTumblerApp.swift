@@ -2886,7 +2886,11 @@ struct ContentView: View {
                 }
             }
             Toggle("Auto-Center Camera Behind Raz", isOn: $controls.auto_center_camera)
-            Toggle("Auto-Level Camera Pitch While Moving", isOn: $controls.auto_level_camera_pitch)
+            Text("On: swings behind Raz while moving. Off: keeps your horizontal camera angle.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Auto-Level Camera Pitch", isOn: $controls.auto_level_camera_pitch)
+            Text("On: tilts back to level while moving. Off: keeps your vertical camera angle.")
+                .font(.caption).foregroundStyle(.secondary)
         }
         Section("Input") {
             Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
@@ -3305,8 +3309,12 @@ struct ContentView: View {
                 Text("Standard (Up = Aim Up)").tag(false)
                 Text("Inverted (Flight Style)").tag(true)
             }
-            Toggle("Auto-Center Camera Behind Raz While Moving", isOn: $controls.auto_center_camera)
-            Toggle("Auto-Level Camera Pitch While Moving (Off = Keep Camera Pitch)", isOn: $controls.auto_level_camera_pitch)
+            Toggle("Auto-Center Camera Behind Raz", isOn: $controls.auto_center_camera)
+            Text("On: swings behind Raz while moving. Off: keeps your horizontal camera angle.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Auto-Level Camera Pitch", isOn: $controls.auto_level_camera_pitch)
+            Text("On: tilts back to level while moving. Off: keeps your vertical camera angle.")
+                .font(.caption).foregroundStyle(.secondary)
             Slider(value: $controls.mouse_sensitivity, in: 0.10...2.00, step: 0.05) {
                 Text(String(format: "Mouse Sensitivity (%.2f)", controls.mouse_sensitivity))
             }

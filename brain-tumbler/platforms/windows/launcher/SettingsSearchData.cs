@@ -24,7 +24,7 @@ namespace BrainTumbler
             new SearchItem("controls", "Vertical Camera (Y)", "invert inverted inversion up down mouse"),
             new SearchItem("controls", "First-Person Vertical Aim", "invert inverted inversion look aim"),
             new SearchItem("controls", "Auto-Center Camera Behind Raz", "camera recenter turn"),
-            new SearchItem("controls", "Auto-Level Camera Pitch While Moving", "camera pitch center"),
+            new SearchItem("controls", "Auto-Level Camera Pitch", "camera pitch center"),
             new SearchItem("controls", "Mouse Sensitivity", "mouse speed aim"),
             new SearchItem("controls", "Controller Deadzone", "gamepad stick analog dead zone"),
             new SearchItem("controls", "Controller Vibration", "rumble haptics gamepad"),

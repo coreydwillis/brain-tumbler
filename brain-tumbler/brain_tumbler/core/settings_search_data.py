@@ -20,7 +20,7 @@ CATALOG = (
     ('controls', 'Vertical Camera (Y)', 'invert inverted inversion up down mouse'),
     ('controls', 'First-Person Vertical Aim', 'invert inverted inversion look aim'),
     ('controls', 'Auto-Center Camera Behind Raz', 'camera recenter turn'),
-    ('controls', 'Auto-Level Camera Pitch While Moving', 'camera pitch center'),
+    ('controls', 'Auto-Level Camera Pitch', 'camera pitch center'),
     ('controls', 'Mouse Sensitivity', 'mouse speed aim'),
     ('controls', 'Controller Deadzone', 'gamepad stick analog dead zone'),
     ('controls', 'Controller Vibration', 'rumble haptics gamepad'),
