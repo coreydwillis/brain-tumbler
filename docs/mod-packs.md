@@ -8,8 +8,12 @@ loads mods. Open Folder shows the files and Refresh picks up external changes.
 Remove a selected pack from the launcher after closing the game. The launcher
 moves the complete pack to a new folder inside a sibling `-backups` directory
 and shows the location. To restore it, close the game and move the pack folder
-back into the mods directory. Install and update ZIP packs in the standalone
-Mod Studio's Mod Packs window. Loose Lua mods remain supported and are not listed on this page.
+back into the mods directory. On Linux, use **Import Mod Pack** to install a
+validated ZIP or **Update** on a pack to replace it with a ZIP of the same ID.
+Updates preserve the enabled state and back up the previous files. Close the
+game before importing or updating. On Windows and macOS, use the standalone
+Mod Studio's Mod Packs window to install or update ZIPs. Loose Lua mods remain
+supported and are not listed on this page.
 
 
 The offline mod pack tool validates, exports and installs Lua source packs.
