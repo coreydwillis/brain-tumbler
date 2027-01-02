@@ -314,18 +314,19 @@ public:
         std::ostringstream records;
         std::size_t ccount = 0;
         for (const auto& [lvl, ent] : data.collected_entities) {
-            if (ccount >= kMaxCollected) break;
             const std::string sl = sanitize_token(lvl, 16);
             const std::string se = sanitize_field(ent, 96);
             if (sl.empty() || se.empty()) continue;
+            // Preserve the previous save if the story cannot fit in the file.
+            if (ccount >= kMaxCollected) return false;
             records << "C|" << sl << "|" << se << "\n";
             ++ccount;
         }
         std::size_t ecount = 0;
         for (const auto& ev : data.world_events) {
-            if (ecount >= kMaxWorldEvents) break;
             const std::string sk = sanitize_field(ev.key, 96);
             if (sk.empty()) continue;
+            if (ecount >= kMaxWorldEvents) return false;
             records << "E|" << static_cast<unsigned>(ev.kind)
                 << "|" << sanitize_field(ev.scope, 32)
                 << "|" << sk

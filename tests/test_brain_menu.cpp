@@ -1164,6 +1164,22 @@ void test_save_slots() {
     const auto dir = CoopSaveStore::default_saves_dir();
     std::filesystem::remove_all(dir);
     const std::int64_t now = CoopSaveStore::now_epoch();
+    {
+        CoopSaveData data;
+        data.slot_id = "slot1";
+        data.last_level = "CAKC";
+        PSY_CHECK(CoopSaveStore::save(dir, data));
+        data.last_level = "CAJA";
+        data.collected_entities.assign(CoopSaveStore::kMaxCollected + 1, {"CAJA", "item"});
+        PSY_CHECK(!CoopSaveStore::save(dir, data));
+        data.collected_entities.clear();
+        data.world_events.assign(CoopSaveStore::kMaxWorldEvents + 1, WorldEvent{});
+        for (auto& event : data.world_events) event.key = "event";
+        PSY_CHECK(!CoopSaveStore::save(dir, data));
+        CoopSaveData restored;
+        PSY_CHECK(CoopSaveStore::load(dir, "slot1", restored) && restored.last_level == "CAKC");
+        PSY_CHECK(CoopSaveStore::remove(dir, "slot1"));
+    }
     const auto save = [&](const char* slot, const char* level, int rank, std::int64_t at) {
         CoopSaveData data;
         data.slot_id = slot;
