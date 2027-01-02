@@ -52,6 +52,11 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.14" date="2027-01-01">
+      <description>
+        <p>Makes Auto-Center and Auto-Level camera toggle labels consistent across Windows, Linux and macOS, adds Accessibility search coverage, and restores live PsyNet co-op join testing with redacted logs.</p>
+      </description>
+    </release>
     <release version="2.1.13" date="2027-01-01">
       <description>
         <p>Updates chase camera auto-centering on native Windows, adds a 4:3 video option on native Windows, and lets players remove installed mod packs.</p>

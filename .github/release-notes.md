@@ -1,14 +1,14 @@
 **Update together when playing multiplayer.** Use the same Brain Tumbler version as the host. This release still uses protocol 13 and works with PsyNet 2.9.0.
 
-## Changes since 2.1.12
+## Changes since 2.1.13
 
-- On native Windows, turning off **Auto-Center Camera Behind Raz** also disables the chase camera's automatic rotation check. This targets the report that the camera resists turning opposite Raz's movement.
-- On native Windows, **Graphics > 4:3 Videos** adds an option to play prerendered videos at their original proportions.
-- Remove installed mod packs from the launcher on Windows, macOS and Linux. The launcher keeps a backup beside the installed packs folder.
+- Standardize the **Auto-Center Camera Behind Raz** and **Auto-Level Camera Pitch** toggle titles and On/Off descriptions across Windows, Linux and macOS (both Controls and Accessibility tabs).
+- Add **Auto-Level Camera Pitch** to the Accessibility settings search catalog on all three platforms.
+- Restore live PsyNet co-op join test coverage while keeping room codes redacted in diagnostic logs, and answer the PsyNet join challenge in `scripts/check_psynet.py`.
 
 ## Verification
 
-Platform CI passed for the camera and video changes. Opposite-direction panning, scripted camera behavior and 4:3 playback still need in-game verification. See [the camera report](https://github.com/coreydwillis/brain-tumbler/issues/564) for the reproduction steps.
+Platform CI passed for both changes, and the live PsyNet workflow passed room listing on Windows, Linux and macOS plus a full Flatpak host/list/join check against v2.1.13 (`16 ms` ping, `6 of 6` joins answered from one connection, lobby connected with 2 players). See [the camera report](https://github.com/coreydwillis/brain-tumbler/issues/564) for ongoing camera feedback.
 
 ## Install
 
