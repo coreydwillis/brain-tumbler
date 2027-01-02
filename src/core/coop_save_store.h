@@ -347,7 +347,11 @@ public:
             const std::string payload = oss.str();
             out.write(payload.data(), static_cast<std::streamsize>(payload.size()));
             out.flush();
-            if (!out.good()) return false;
+            if (!out.good()) {
+                out.close();
+                std::filesystem::remove(tmp, ec);
+                return false;
+            }
         }
         const auto previous = dir / (slot + "-previous.save");
         if (CoopSaveData left; load_file(previous, slot, left)) {   // it's the only one of its kind, so it isn't written over
@@ -405,8 +409,8 @@ private:
                 const std::size_t p4 = line.find('|', p3 + 1);
                 if (p4 == std::string::npos) continue;
 
-                const unsigned kind_num = static_cast<unsigned>(std::strtoul(line.substr(2, p1 - 2).c_str(), nullptr, 10));
-                if (kind_num > static_cast<unsigned>(WorldEventKind::InventoryItem)) continue;
+                std::size_t kind_num = 0;
+                if (!read_count(line.substr(2, p1 - 2), static_cast<std::size_t>(WorldEventKind::InventoryItem), kind_num)) continue;
                 WorldEvent ev{};
                 ev.kind = static_cast<WorldEventKind>(kind_num);
                 ev.scope = sanitize_field(line.substr(p1 + 1, p2 - p1 - 1), 32);
