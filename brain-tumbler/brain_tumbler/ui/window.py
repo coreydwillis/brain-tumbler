@@ -799,14 +799,14 @@ class PsychonautsWindow(Adw.ApplicationWindow):
 
         self.auto_center_row = Adw.SwitchRow(
             title="Auto-Center Camera Behind Raz",
-            subtitle="Turn off for free mouse and stick look so the camera stops swinging behind Raz while moving.",
+            subtitle="On: swings behind Raz while moving. Off: keeps your horizontal camera angle.",
         )
         self.auto_center_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
         cam_group.add(self.auto_center_row)
 
         self.auto_level_row = Adw.SwitchRow(
-            title="Auto-Level Camera Pitch While Moving",
-            subtitle="Off by default so the camera stays at the vertical angle you aimed instead of tilting down when moving Raz.",
+            title="Auto-Level Camera Pitch",
+            subtitle="On: tilts back to level while moving. Off: keeps your vertical camera angle.",
         )
         self.auto_level_row.connect("notify::active", lambda *_: self._save_controls_and_fixes())
         cam_group.add(self.auto_level_row)
@@ -1254,8 +1254,8 @@ class PsychonautsWindow(Adw.ApplicationWindow):
         self.camera_shake_pct_row.connect("notify::selected", lambda *_: self._save_gameplay())
         group.add(self.camera_shake_pct_row)
         for title, source in (("Auto-Center Camera Behind Raz", self.auto_center_row),
-                              ("Auto-Level Camera Pitch While Moving", self.auto_level_row)):
-            row = Adw.SwitchRow(title=title, sensitive=source.get_sensitive())
+                              ("Auto-Level Camera Pitch", self.auto_level_row)):
+            row = Adw.SwitchRow(title=title, subtitle=source.get_subtitle(), sensitive=source.get_sensitive())
             row.set_active(source.get_active())
             source.connect("notify::active", lambda *_, source=source, row=row: row.set_active(source.get_active()))
             row.connect("notify::active", lambda *_, source=source, row=row: source.set_active(row.get_active()))

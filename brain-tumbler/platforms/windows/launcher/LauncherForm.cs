@@ -615,9 +615,9 @@ namespace BrainTumbler
             y = AddComboRow(page, y, "Camera Shake Intensity", "Scales camera shake effects when not fully disabled",
                 new[] { "0%", "25%", "50%", "75%", "100%" }, out cbCameraShake);
             ToggleSwitch center, level, vibration;
-            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Shared with Controls", out center);
+            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "On: swings behind Raz while moving. Off: keeps your horizontal camera angle.", out center);
             MirrorToggle(tgAutoCenter, center);
-            y = AddToggleRow(page, y, "Auto-Level Camera Pitch While Moving", "Shared with Controls", out level);
+            y = AddToggleRow(page, y, "Auto-Level Camera Pitch", "On: tilts back to level while moving. Off: keeps your vertical camera angle.", out level);
             MirrorToggle(tgAutoLevel, level);
             y = AddHeading(page, "Input", y);
             FluentSlider sensitivity, deadzone;
@@ -948,8 +948,8 @@ namespace BrainTumbler
                 new[] { "Modern (Up = Look Up)", "Inverted (Flight Style)" }, out cbCamVert);
             y = AddComboRow(page, y, "First-Person Vertical Aim", "Up/down aim in first-person view",
                 new[] { "Standard (Up = Aim Up)", "Inverted (Flight Style)" }, out cbFpVert);
-            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "Original SmartCamera recentering while moving", out tgAutoCenter);
-            y = AddToggleRow(page, y, "Auto-Level Camera Pitch", "Off keeps your vertical camera angle while moving", out tgAutoLevel);
+            y = AddToggleRow(page, y, "Auto-Center Camera Behind Raz", "On: swings behind Raz while moving. Off: keeps your horizontal camera angle.", out tgAutoCenter);
+            y = AddToggleRow(page, y, "Auto-Level Camera Pitch", "On: tilts back to level while moving. Off: keeps your vertical camera angle.", out tgAutoLevel);
             y = AddToggleRow(page, y, "Controller Vibration (Rumble)", "Enable force feedback on gamepads", out tgRumble);
             y = AddToggleRow(page, y, "Fix Modern Controller Camera Spin", "Remaps right stick axes (JoyRotX / JoyRotY)", out tgSpinFix);
             y = AddComboRow(page, y, "In-Game Button Prompts", "Replaces button prompt icons (originals are backed up safely)",

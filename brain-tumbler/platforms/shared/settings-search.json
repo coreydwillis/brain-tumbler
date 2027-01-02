@@ -101,7 +101,7 @@
   },
   {
     "tab": "controls",
-    "title": "Auto-Level Camera Pitch While Moving",
+    "title": "Auto-Level Camera Pitch",
     "keywords": "camera pitch center"
   },
   {
@@ -198,6 +198,11 @@
     "tab": "accessibility",
     "title": "Auto-Center Camera Behind Raz",
     "keywords": "camera recenter controls"
+  },
+  {
+    "tab": "accessibility",
+    "title": "Auto-Level Camera Pitch",
+    "keywords": "camera pitch center controls"
   },
   {
     "tab": "accessibility",
