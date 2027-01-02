@@ -69,16 +69,21 @@ def menu_players_meet(address: tuple[str, int]) -> bool:
 def joins_answered(address: tuple[str, int], code: str, joins: int = 6) -> int:
     """How many players from this connection the room's host answers. It leaves 2 of the 8 places free."""
     head = b"PSY2%c" + bytes([len(code)]) + code.encode()
+    challenge = b"PSYRELAY1|LIST_CHALLENGE|"
     players = [(socket.socket(socket.AF_INET, socket.SOCK_DGRAM), secrets.token_bytes(16)) for _ in range(joins)]
+    tokens: dict[bytes, bytes] = {}
     answered = set()
-    for _ in range(5):
+    for _ in range(8):
         for udp, player in players:
             if player in answered:
                 continue
             udp.settimeout(0.5)
             try:
-                udp.sendto(head % b"Q" + player, address)
-                if udp.recv(2048).startswith(head % b"K" + player):
+                udp.sendto(head % b"Q" + player + tokens.get(player, b""), address)
+                reply = udp.recv(2048)
+                if reply.startswith(challenge):
+                    tokens[player] = reply[len(challenge):]
+                elif reply.startswith(head % b"K" + player):
                     answered.add(player)
             except OSError:
                 pass

@@ -27,21 +27,49 @@ play() { # name door keys frames
         --command=brain-tumbler-multiplayer "$app" --game-dir "$game" > "$out/$1.txt" 2>&1 || echo "$1 stopped with an error"
     cat "$home/.local/share/brain-tumbler-multiplayer/game-standby.log" >> "$out/$1.txt" || true
 }
-code_in() { sed -n "s/.*$2 \([A-Z0-9-]*\).*/\1/p" "$1" 2>/dev/null | head -1; }
 
 version=$(flatpak info --user "$app" | sed -n 's/^ *Version: *//p')
+# Pick an ephemeral room code ourselves because diagnostic logs redact room codes.
+# Pre-seeding in-game-menu.ini works on released Flatpaks too without changing redaction.
+# Flatpak always sets XDG_CONFIG_HOME to the app's sandbox config dir under the real $HOME.
+code=TEST-$(python3 -c 'import secrets; c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; print("2"+"".join(secrets.choice(c) for _ in range(7)))')
+host_config=$HOME/.var/app/$app/config/brain-tumbler-multiplayer
+menu_ini=$host_config/in-game-menu.ini
+menu_backup=
+mkdir -p "$host_config"
+if [ -f "$menu_ini" ]; then
+    menu_backup=$(mktemp)
+    cp -p "$menu_ini" "$menu_backup"
+fi
+restore_menu_ini() {
+    if [ -n "$menu_backup" ]; then
+        mv -f "$menu_backup" "$menu_ini"
+    else
+        rm -f "$menu_ini"
+    fi
+}
+trap restore_menu_ini EXIT
+cat > "$menu_ini" <<EOF
+play_online = 1
+public_listing = 1
+online_chosen = 1
+room_code = $code
+EOF
+
 # Enter on Play Co-op. From 2.0.3 it lists the save slots, so a second Enter picks the first one.
 host_keys=120:13,150:13
 case $version in 2.0.[0-2]*) host_keys=120:13 ;; esac
 play host 3 "$host_keys" 3600 &
 features=1
-code=
+ready=0
 for _ in $(seq 30); do
-    code=$(code_in "$HOME/Games/PsyNetTest/host/.local/share/brain-tumbler-multiplayer/game-standby.log" "PsyNet online room ready:")
-    [ -n "$code" ] && break
+    if grep -q "PsyNet online room ready:" "$HOME/Games/PsyNetTest/host/.local/share/brain-tumbler-multiplayer/game-standby.log" 2>/dev/null; then
+        ready=1
+        break
+    fi
     sleep 1
 done
-if [ -n "$code" ]; then
+if [ "$ready" = 1 ]; then
     python3 scripts/check_psynet.py --room "$code" || features=0
     # Search the list for this room's code, so nobody else's room is ever joined
     if [[ $version == 2.0.0* ]]; then
@@ -75,8 +103,9 @@ for name in host join; do
     echo "== $name"
     cat "$out/$name.txt"
 done
-[ -n "$code" ] || { echo "FAILED: the host's room never opened"; exit 1; }
-[ "$(code_in "$out/join.txt" "Joining PsyNet room")" = "$code" ] || { echo "FAILED: $code wasn't in the public list"; exit 1; }
+[ "$ready" = 1 ] || { echo "FAILED: the host's room never opened"; exit 1; }
+grep -q "Joining PsyNet room" "$out/join.txt" || { echo "FAILED: $code wasn't in the public list"; exit 1; }
 grep -q "Connected to lobby" "$out/join.txt" || { echo "FAILED: the other player couldn't join $code"; exit 1; }
+grep -q "joined the game!" "$out/host.txt" || { echo "FAILED: the host never saw the other player join $code"; exit 1; }
 [ "$features" = 1 ] || { echo "FAILED: no room ping, players in the menu don't see each other, or too few can join from one connection"; exit 1; }
 echo "ok: hosted, listed and joined $code through the real server"
