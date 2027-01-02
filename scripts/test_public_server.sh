@@ -34,14 +34,27 @@ version=$(flatpak info --user "$app" | sed -n 's/^ *Version: *//p')
 # Flatpak always sets XDG_CONFIG_HOME to the app's sandbox config dir under the real $HOME.
 code=TEST-$(python3 -c 'import secrets; c="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; print("2"+"".join(secrets.choice(c) for _ in range(7)))')
 host_config=$HOME/.var/app/$app/config/brain-tumbler-multiplayer
+menu_ini=$host_config/in-game-menu.ini
+menu_backup=
 mkdir -p "$host_config"
-cat > "$host_config/in-game-menu.ini" <<EOF
+if [ -f "$menu_ini" ]; then
+    menu_backup=$(mktemp)
+    cp -p "$menu_ini" "$menu_backup"
+fi
+restore_menu_ini() {
+    if [ -n "$menu_backup" ]; then
+        mv -f "$menu_backup" "$menu_ini"
+    else
+        rm -f "$menu_ini"
+    fi
+}
+trap restore_menu_ini EXIT
+cat > "$menu_ini" <<EOF
 play_online = 1
 public_listing = 1
 online_chosen = 1
 room_code = $code
 EOF
-trap 'rm -f "$host_config/in-game-menu.ini"' EXIT
 
 # Enter on Play Co-op. From 2.0.3 it lists the save slots, so a second Enter picks the first one.
 host_keys=120:13,150:13
