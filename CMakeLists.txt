@@ -26,6 +26,7 @@ option(BRAIN_TUMBLER_BUILD_LINUX_PRELOAD "Build the 32-bit Linux LD_PRELOAD adap
 option(BRAIN_TUMBLER_BUILD_RECOMP "Build the 64-bit library that Recomp loads for multiplayer, on Linux and macOS" OFF)
 option(BRAIN_TUMBLER_STATIC_CXX "Put the C++ library inside the one that Recomp loads, so it runs on older Linux systems" ON)
 option(BRAIN_TUMBLER_BUILD_MACOS_DYLIB "Build the 64-bit x86_64 macOS DYLD_INSERT_LIBRARIES adapter (.dylib) for native GOG Psychonauts.app" ${APPLE})
+option(BRAIN_TUMBLER_USE_PSYNET_UI "Fetch pinned psynet-ui v0.1.0 for overlay migration (rollback switch)" OFF)
 
 if (BRAIN_TUMBLER_BUILD_LINUX_PRELOAD AND UNIX AND NOT APPLE)
     add_compile_options(-m32)
@@ -58,6 +59,19 @@ target_include_directories(psynet_crypto PUBLIC "${hydrogen_SOURCE_DIR}")
 set_target_properties(juice-static psynet_crypto PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
 add_subdirectory("${psynet_server_SOURCE_DIR}" "${psynet_server_BINARY_DIR}" EXCLUDE_FROM_ALL)
+
+# Shared cross-platform overlay UI framework: https://github.com/coreydwillis/psynet-ui
+if (BRAIN_TUMBLER_USE_PSYNET_UI)
+    set(PSYNET_UI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(PSYNET_UI_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(psynet_ui
+        URL https://github.com/coreydwillis/psynet-ui/archive/refs/tags/v0.1.0.tar.gz
+        URL_HASH SHA256=a077b78e7a2cedac69393888284f7e4f3607a4a2b62a48e6c8ecb92df895f0b1
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR unused)
+    FetchContent_MakeAvailable(psynet_ui)
+    add_subdirectory("${psynet_ui_SOURCE_DIR}" "${psynet_ui_BINARY_DIR}" EXCLUDE_FROM_ALL)
+endif()
 
 # Embedded MIT Lua 5.4.7 runtime for sandboxed community mods (#3).
 # Compiled with hidden symbol visibility so ZERO lua_* symbols are ever exported
